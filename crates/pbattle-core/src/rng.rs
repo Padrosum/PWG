@@ -25,19 +25,6 @@ impl Pcg32 {
         xorshifted.rotate_right(rot)
     }
 
-    pub fn next_u64(&mut self) -> u64 {
-        ((self.next_u32() as u64) << 32) | self.next_u32() as u64
-    }
-
-    /// [0, 1) aralığında.
-    pub fn f32(&mut self) -> f32 {
-        self.next_u32() as f32 / 4_294_967_296.0
-    }
-
-    pub fn f64(&mut self) -> f64 {
-        self.next_u64() as f64 / 18_446_744_073_709_551_616.0
-    }
-
     /// [0, n) aralığında; n = 0 ise 0.
     pub fn below(&mut self, n: u32) -> u32 {
         if n == 0 { 0 } else { self.next_u32() % n }
@@ -49,10 +36,6 @@ impl Pcg32 {
         } else {
             lo + self.below(hi - lo)
         }
-    }
-
-    pub fn chance(&mut self, p: f64) -> bool {
-        self.f64() < p
     }
 
     pub fn shuffle<T>(&mut self, items: &mut [T]) {
@@ -77,11 +60,10 @@ mod tests {
     }
 
     #[test]
-    fn floats_are_in_range() {
+    fn range_is_bounded() {
         let mut r = Pcg32::new(9);
         for _ in 0..10_000 {
-            let f = r.f32();
-            assert!((0.0..1.0).contains(&f));
+            assert!((3..7).contains(&r.range(3, 7)));
         }
     }
 }

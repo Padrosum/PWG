@@ -7,16 +7,18 @@
 mod attack;
 mod config;
 mod game;
+mod naval;
 mod player;
 mod rng;
 mod unit;
 
 pub use attack::Attack;
 pub use config::{Difficulty, Rules};
-pub use game::{ActionError, Game, GamePhase, GameStats, PlayerView, TickReport, new_game};
+pub use game::{ActionError, Game, GamePhase, GameStats, TickReport};
+pub use naval::{Shell, Ship, ShipKind};
 pub use player::{Player, PlayerKind};
 pub use rng::Pcg32;
-pub use unit::{Buildable, Unit, UnitKind};
+pub use unit::{Buildable, Unit, UnitKind, warship_gold_cost};
 
 pub type PlayerId = u16;
 pub const NO_PLAYER: PlayerId = u16::MAX;

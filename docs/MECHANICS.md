@@ -8,7 +8,7 @@ karşılıklarını listeler. Referanslar `openfrontio/OpenFrontIO` deposunun
 
 - Bütün oyun tek oyunculudur; "Bot" ve "Ulus" aynı yapay zekâyı farklı
   çarpanlarla kullanır.
-- İttifak, ticaret, tren, MIRV, SAM, nükleer ve deniz taşıtları v0.1 dışıdır.
+- İttifak, ticaret gemileri, tren, MIRV, SAM ve nükleer silahlar henüz dışarıdadır.
 - Sunucu/istemci ayrımı yoktur; niyet doğrudan `Game` çağrısıdır.
 
 ## Ordu
@@ -52,13 +52,38 @@ oluşturur.
 |---|---|---|---|
 | Şehir | `125.000·2^n`, en çok 1.000.000 | 2 sn | `EngineConfig.unitCost` |
 | Savunma noktası | `50.000·(n+1)`, en çok 250.000 | 5 sn | aynı |
-| Şehir sınırı | 15 | — | `maxCities` |
-| Savunma noktası sınırı | 10 | — | — |
+| Liman | `125.000·2^n`, en çok 1.000.000 | 3 sn | aynı |
+| Savaş gemisi | `250.000·(aktif+1)`, en çok 1.000.000 | anında (limandan) | aynı |
+| Şehir / Savunma / Liman sınırı | 15 / 10 / 10 | — | `maxCities` |
+| Savaş gemisi sınırı | 10 | — | — |
 | Yapılar arası en az mesafe | 15 kare | — | `Config.structureMinDist` |
 
-Altın geliri: insan/ulus tick başına 100, bot 50; üst sınır 100.000.000
-(`goldAdditionRate`). Yapılar ve şehirler ele geçirilince el değiştirir;
-inşaat hâlindeki yapı yıkılır.
+Altın geliri: insan/ulus tick başına 100, bot 50, tamamlanmış liman başına +30;
+üst sınır 100.000.000 (`goldAdditionRate`). Yapılar ele geçirilince el
+değiştirir; inşaat hâlindeki yapı yıkılır ve sayaç iade edilir.
+
+## Deniz (v0.2)
+
+- **Bileşen kontrolü ve deniz A*'sı:** Su kareleri 4-komşulukla bileşenlere
+  ayrılır; 64 kareden büyük veya okyanus bitli sular gezilebilirdir. Farklı su
+  bileşenleri arama yapmadan reddedilir. A* kıyıya yakın kareleri cezalandırır
+  ve bulunan rota görüş hattıyla (supercover string pulling) yumuşatılır.
+- **Liman:** Yalnızca gezilebilir suya bakan kıyı karesine kurulur. Savaş
+  gemisi üretimini açar, o denizden kalkan taşıma gemilerine +%25 hız verir ve
+  liman yakınındaki savaş gemilerinin onarımını %50 hızlandırır.
+- **Taşıma gemisi:** Birlikleri deniz üzerinden hedef kıyıya taşır (`1,25`
+  kare/tick, limandan `×1,25`, `220` can). Varışta kıyı köprübaşı kurup
+  saldırı başlatır; sefer sırasında geri çekilirse (`R`) kalkış kıyısına dönüp
+  askerleri iade eder.
+- **Savaş gemisi:** Tamamlanmış limandan çıkar (`1000` can, `45` kare menzil,
+  `125` mermi hasarı, `1,0` sn yükleme, `28` kare devriye yarıçapı). Menzildeki
+  düşman taşıma ve savaş gemilerine ateş eder, devriye çevresindeki düşmanları
+  önler. 5 sn çatışma dışında yavaşça onarılır.
+- **Gazilik:** Düşman gemisi batırdıkça savaş gemisi rütbe kazanır:
+  - 1+ batırma (**Kıdemli ★**): +%15 can/hasar, +%10 hız
+  - 3+ batırma (**Gazi ★★**): +%35 can/hasar, +%20 hız, -%15 yükleme süresi
+  - 6+ batırma (**Seçkin ★★★**): +%60 can/hasar, +%30 hız, -%25 yükleme süresi, +%15 menzil
+  - Ganimet: taşıma batırma +25.000, savaş gemisi batırma +75.000 altın.
 
 ## Zafer
 
@@ -76,5 +101,5 @@ tek oyunculuda ilk temas için uzatıldı).
 
 - Asker üretimi tick başına uygulanır (OpenFront'ta oyuncu yürütücüsünde).
 - Botlar da genişler; OpenFront'ta kabileler yalnızca tarafsıza saldırır.
-- Yapı seviyesi (şehir yükseltmesi) v0.1'de yoktur.
-- Fallout, ittifak, ticaret ve deniz yoktur.
+- Yapı seviyesi (şehir yükseltmesi) henüz yoktur.
+- Fallout, nükleer silahlar, ittifak ve diplomasi ticareti v0.3-v0.4'e ayrılmıştır.

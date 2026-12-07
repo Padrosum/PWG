@@ -1,0 +1,181 @@
+// Görsel dil: harekât masası. Düz mürekkep paneller, kıl çizgileri, sıkışık
+// büyük harf etiketler, tek bir sinyal rengi. Yuvarlak kart, gölge, gradyan yok.
+
+import "./fonts/Barlow-Regular.ttf";
+import "./fonts/Barlow-Medium.ttf";
+import "./fonts/BarlowCondensed-Medium.ttf";
+import "./fonts/BarlowCondensed-SemiBold.ttf";
+
+export global Theme {
+    out property <color> ink: #0c0f12;
+    out property <color> panel: #12161a;
+    out property <color> raised: #1b2127;
+    out property <color> line: #283037;
+    out property <color> text: #ece7dc;
+    out property <color> muted: #969ca2;
+    out property <color> faint: #5c636a;
+    out property <color> accent: #e8572a;
+    out property <color> accent-ink: #160803;
+    out property <color> warn: #e8a33a;
+    out property <string> cond: "Barlow Condensed";
+    out property <string> body: "Barlow";
+    out property <length> gap: 8px;
+}
+
+// Küçük, büyük harf, aralıklı etiket.
+export component Caps inherits Text {
+    font-family: Theme.cond;
+    font-weight: 600;
+    font-size: 11px;
+    letter-spacing: 1.4px;
+    color: Theme.muted;
+    vertical-alignment: center;
+}
+
+// Rakam ve değerler.
+export component Figure inherits Text {
+    font-family: Theme.body;
+    font-weight: 500;
+    font-size: 17px;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+// Haritaya düşen tıklamaları ve tekerleği yutan düz panel.
+export component Panel inherits Rectangle {
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.line;
+    TouchArea {
+        scroll-event(e) => { accept }
+    }
+    @children
+}
+
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <string> hint;
+    in property <bool> primary;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    min-height: 32px;
+    border-radius: 2px;
+    border-width: 1px;
+    border-color: !root.enabled ? Theme.line : (root.primary || root.active) ? Theme.accent : ta.has-hover ? Theme.muted : Theme.line;
+    background: root.primary ? (ta.pressed ? Theme.accent.darker(0.15) : ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : root.active ? Theme.accent.with-alpha(0.14)
+        : ta.has-hover && root.enabled ? Theme.raised : transparent;
+    animate background, border-color { duration: 120ms; }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        Text {
+            text: root.text;
+            font-family: Theme.cond;
+            font-weight: 600;
+            font-size: 14px;
+            letter-spacing: 1.2px;
+            vertical-alignment: center;
+            horizontal-alignment: root.hint == "" ? center : left;
+            horizontal-stretch: 1;
+            color: root.primary ? Theme.accent-ink : root.enabled ? Theme.text : Theme.faint;
+        }
+        if root.hint != "": Text {
+            text: root.hint;
+            font-family: Theme.cond;
+            font-size: 12px;
+            letter-spacing: 1px;
+            vertical-alignment: center;
+            color: root.primary ? Theme.accent-ink.with-alpha(0.6) : Theme.faint;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Yan yana seçenekler; biri seçili.
+export component Segmented inherits HorizontalLayout {
+    in property <[string]> options;
+    in-out property <int> value;
+    callback changed(int);
+    spacing: 0px;
+    for o[i] in root.options: Rectangle {
+        min-height: 30px;
+        horizontal-stretch: 1;
+        border-width: 1px;
+        border-color: i == root.value ? Theme.accent : Theme.line;
+        background: i == root.value ? Theme.accent.with-alpha(0.14) : seg-ta.has-hover ? Theme.raised : transparent;
+        animate background { duration: 120ms; }
+        Text {
+            text: o;
+            font-family: Theme.cond;
+            font-weight: 600;
+            font-size: 13px;
+            letter-spacing: 1px;
+            color: i == root.value ? Theme.text : Theme.muted;
+        }
+        seg-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.value = i;
+                root.changed(i);
+            }
+        }
+    }
+}
+
+// − değer + adımlayıcı.
+export component Stepper inherits HorizontalLayout {
+    in property <int> minimum: 0;
+    in property <int> maximum: 10;
+    in-out property <int> value;
+    spacing: 0px;
+    Btn {
+        text: "−";
+        width: 32px;
+        enabled: root.value > root.minimum;
+        clicked => { root.value = max(root.minimum, root.value - 1); }
+    }
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.line;
+        horizontal-stretch: 1;
+        Figure { text: root.value; font-size: 15px; }
+    }
+    Btn {
+        text: "+";
+        width: 32px;
+        enabled: root.value < root.maximum;
+        clicked => { root.value = min(root.maximum, root.value + 1); }
+    }
+}
+
+// Yatay ince çubuk gösterge.
+export component Meter inherits Rectangle {
+    in property <float> value;
+    in property <color> tint: Theme.text;
+    in property <float> mark: -1;
+    height: 3px;
+    background: Theme.line;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.value, 0, 1);
+        background: root.tint;
+        animate width { duration: 200ms; }
+    }
+    if root.mark >= 0: Rectangle {
+        x: parent.width * root.mark;
+        y: -2px;
+        width: 1px;
+        height: parent.height + 4px;
+        background: Theme.muted;
+    }
+}

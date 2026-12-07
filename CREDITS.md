@@ -19,13 +19,14 @@
 
 ## Kütüphaneler
 
-| Kütüphane | Lisans |
+| Kütüphane / Varlık | Lisans |
 |---|---|
 | wgpu | MIT/Apache-2.0 |
-| winit | Apache-2.0 |
-| egui, egui-wgpu, egui-winit | MIT/Apache-2.0 |
+| Slint (`slint`, `slint-build`) | GPL-3.0 / Royalty-free |
+| Barlow, Barlow Condensed yazı tipleri | SIL OFL 1.1 (`crates/pbattle-app/ui/fonts/OFL.txt`) |
 | glam | MIT/Apache-2.0 |
-| serde, ron | MIT/Apache-2.0 |
+| serde, serde_json, ron | MIT/Apache-2.0 |
+| anyhow, thiserror, bytemuck | MIT/Apache-2.0 |
 
 ## Pbattle
 

@@ -7,16 +7,16 @@
 - [x] Ordu üst sınırı, büyüme, altın, şehir ve savunma noktası
 - [x] Ulus/kabile yapay zekâsı, zorluk çarpanları
 - [x] Zafer, elenme, puan tablosu, küçük harita
-- [x] Kayıt/yükleme, egui arayüzü, tam ekran
+- [x] Kayıt/yükleme, Slint arayüzü, tam ekran
 - [x] Kural ve determinizm testleri
 
-## v0.2 — deniz
+## v0.2 — deniz (tamam)
 
-- [ ] Liman yapısı ve deniz taşıtı üretimi
-- [ ] Kıyıya taşıma, birlik indirme, geri çekilme
-- [ ] Savaş gemisi devriyesi, topçu menzili, gemi sağlığı ve gazilik
-- [ ] Deniz A*'sı, kıyı yumuşatma, bileşen kontrolü
-- [ ] Taşıma/savaş gemisi çizimi ve seçim
+- [x] Liman yapısı ve deniz taşıtı üretimi
+- [x] Kıyıya taşıma, birlik indirme, geri çekilme
+- [x] Savaş gemisi devriyesi, topçu menzili, gemi sağlığı ve gazilik
+- [x] Deniz A*'sı, kıyı yumuşatma, bileşen kontrolü
+- [x] Taşıma/savaş gemisi çizimi ve seçim
 
 ## v0.3 — stratejik silahlar
 

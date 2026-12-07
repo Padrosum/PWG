@@ -6,4 +6,6 @@ license.workspace = true
 
 [dependencies]
 pbattle-core.workspace = true
+
+[dev-dependencies]
 pbattle-map.workspace = true

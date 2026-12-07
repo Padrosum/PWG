@@ -16,23 +16,27 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
 - **Deterministik simülasyon:** sabit 100 ms adım, tohumlanmış PRNG, kayıt/yükleme.
 - **Tarafsız ve düşman toprağına yayılan saldırılar:** cephe öncelik kuyruğu,
   araziye göre kayıp, savunma noktası desteği.
-- **Ekonomi:** altın geliri, şehir (ordu üst sınırı), savunma noktası, 15 şehir
-  ve 10 savunma noktası sınırı, artan maliyetler.
-- **Yapay zekâ:** uluslar genişler, zayıf komşuya saldırır, şehir ve savunma
-  noktası kurar; üç zorluk seviyesi.
+- **Ekonomi:** altın geliri, şehir (ordu üst sınırı), savunma noktası, liman
+  (deniz geliri ve savaş gemisi üretimi), artan maliyetler.
+- **Deniz savaşı:** kıyı yumuşatmalı deniz A*'sı, taşıma gemisiyle amfibi
+  çıkarma ve geri çekilme, savaş gemisi devriyesi, topçu menzili, onarım ve
+  gazilik rütbeleri.
+- **Yapay zekâ:** uluslar genişler, zayıf komşuya saldırır, şehir/savunma/liman
+  kurar, donanma çıkarıp deniz aşırı çıkarma yapar; üç zorluk seviyesi.
 - **wgpu çizimi:** milyonlarca kareyi tek tam ekran geçişte, sahiplik ve arazi
-  dokularından çizer; sınır, kıyı ve yükseklik gölgelemesi gölgelendiricide.
-- **Arayüz:** egui ile HUD, puan tablosu, küçük harita, doğma seçimi, kayıt.
+  dokularından çizer; sınır, kıyı, deniz derinliği ve gölgeleme gölgelendiricide.
+- **Arayüz:** Slint ile harekât masası HUD'u, liderler tablosu, küçük harita,
+  gemi seçimi/rota göstergesi, doğma seçimi, kayıt.
 - **Yerel Linux uygulaması:** Wayland/X11, Vulkan (GL yedeği), tek ikili.
 
 ![Ana menü](assets/screenshot-menu.png)
 
 ## Durum
 
-Bu **v0.1** dikey dilimidir: kara savaşı, genişleme, şehirler, savunma
-noktaları, yapay zekâ, zafer/elenme, kayıt ve tam arayüz çalışır. Deniz
-taşıtları, savaş gemileri, nükleer silahlar ve ittifaklar [yol
-haritasında](ROADMAP.md).
+**v0.2** tamamlandı: kara savaşı, genişleme, şehirler, savunma noktaları,
+limanlar, amfibi taşıma gemileri, devriye gezen savaş gemileri, yapay zekâ,
+zafer/elenme, kayıt ve Slint arayüzü çalışır. Nükleer silahlar, diplomasi ve
+harita paketleri [yol haritasında](ROADMAP.md).
 
 ## Derleme
 
@@ -66,15 +70,18 @@ Doğmak için haritada bir kara parçasına tıkla. Doğduktan sonra:
 
 | Girdi | İşlev |
 |---|---|
-| Sol tık (tarafsız/düşman kare) | Seçilen oran kadar askerle saldır |
-| Sol tık (inşa modu) | Şehir/savunma noktası kur |
-| Sağ tık | İnşa modunu iptal et |
-| Sağ tuş sürükle | Haritayı kaydır |
+| Sol tık (tarafsız/düşman kare) | Komşuysa karadan, deniz aşırıysa taşıma gemisiyle saldır |
+| Sol tık (gemi) | Gemiyi seç (menzil, rota, geri çekilme kartı) |
+| Sol tık (inşa/donanma modu) | Şehir, savunma, liman, savaş gemisi veya deniz çıkarması |
+| Sağ tık | İnşadan çık veya seçili savaş gemisinin devriye noktasını taşı |
+| Sürükle | Haritayı kaydır |
 | Tekerlek | Yakınlaştır/uzaklaştır |
-| `C` / `D` | Şehir / savunma noktası inşa modu |
+| `Q` / `E` | Saldırı gücünü %5 azalt / artır |
+| `C` / `D` / `P` | Şehir / savunma noktası / liman inşa modu |
+| `W` / `T` / `R` | Savaş gemisi / deniz çıkarması / seçili taşımayı geri çek |
 | `Boşluk` | Duraklat |
 | `1` `2` `3` | Oyun hızı |
-| `Tab` | Puan tablosu |
+| `Tab` / `H` | Liderler tablosu / başlangıca odaklan |
 | `F1` | Yardım |
 | `F5` / `F9` | Kaydet / yükle |
 | `F11` | Tam ekran |
@@ -91,11 +98,11 @@ yaklaştıkça yavaşlar.
 
 | Yol | İçerik |
 |---|---|
-| `crates/pbattle-map` | Arazi, prosedürel üretim, OpenFront `.bin` harita okuyucu |
-| `crates/pbattle-core` | Deterministik simülasyon: sahiplik, ordu, saldırı, bina |
-| `crates/pbattle-ai` | Ulus/kabile davranışı |
-| `crates/pbattle-render` | wgpu çizimi, kamera, küçük harita |
-| `crates/pbattle-app` | winit olay döngüsü, egui arayüzü, kayıt |
+| `crates/pbattle-map` | Arazi, prosedürel üretim, deniz A*'sı ve bileşenler, OpenFront `.bin` okuyucu |
+| `crates/pbattle-core` | Deterministik simülasyon: sahiplik, ordu, saldırı, yapı, gemi ve topçu |
+| `crates/pbattle-ai` | Ulus/kabile kara ve deniz davranışı |
+| `crates/pbattle-render` | wgpu harita çizimi, kamera, küçük harita |
+| `crates/pbattle-app` | Slint arayüzü, olay döngüsü, gemi seçimi ve kayıt |
 | `docs/` | Mimari, kurallar, harita biçimi |
 
 Mimari ve veri akışı: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

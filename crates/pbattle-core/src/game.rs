@@ -4,9 +4,10 @@ use pbattle_map::{Map, Terrain};
 
 use crate::attack::Attack;
 use crate::config::Rules;
+use crate::naval::{Shell, Ship};
 use crate::player::{Player, PlayerKind};
 use crate::rng::Pcg32;
-use crate::unit::{Buildable, Unit, UnitKind};
+use crate::unit::{Buildable, Unit, UnitKind, warship_gold_cost};
 use crate::{NO_PLAYER, PlayerId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -16,25 +17,11 @@ pub enum GamePhase {
     Over,
 }
 
-#[derive(Clone, Debug)]
-pub struct PlayerView {
-    pub id: PlayerId,
-    pub kind: PlayerKind,
-    pub name: String,
-    pub color: u32,
-    pub troops: f64,
-    pub gold: f64,
-    pub tiles: u32,
-    pub alive: bool,
-}
-
 #[derive(Clone, Copy, Debug, Default)]
 pub struct GameStats {
     pub land_tiles: u32,
     pub owned_tiles: u32,
-    pub human_tiles: u32,
     pub living_players: u32,
-    pub attacks: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -47,12 +34,16 @@ pub struct TickReport {
 pub enum ActionError {
     #[error("oyun doğma evresinde değil")]
     NotSpawnPhase,
-    #[error("oyun sürüyor")]
+    #[error("oyun henüz başlamadı ya da bitti")]
     NotPlaying,
     #[error("geçersiz kare")]
     InvalidTile,
-    #[error("kare dolu veya sahipli değil")]
+    #[error("kare dolu")]
     Occupied,
+    #[error("yalnızca kendi toprağına inşa edebilirsin")]
+    NotOwned,
+    #[error("bu hedefle ortak sınırın yok")]
+    NoBorder,
     #[error("başka yapıya çok yakın")]
     TooClose,
     #[error("yeterli altın yok")]
@@ -61,10 +52,22 @@ pub enum ActionError {
     LimitReached,
     #[error("yeterli asker yok")]
     NotEnoughTroops,
-    #[error("hedef geçersiz")]
+    #[error("bu hedefe saldırılamaz")]
     InvalidTarget,
+    #[error("hedef doğma korumasında")]
+    Immune,
     #[error("oyuncu ölü")]
     Dead,
+    #[error("liman yalnızca denize kıyısı olan kareye kurulabilir")]
+    NotShore,
+    #[error("gezilebilir su karesi seçmelisin")]
+    NotWater,
+    #[error("savaş gemisi için o denizde tamamlanmış liman gerekir")]
+    NoPort,
+    #[error("bu hedefe ulaşılabilir deniz rotası yok")]
+    NoSeaRoute,
+    #[error("geçerli gemi bulunamadı")]
+    InvalidShip,
 }
 
 pub const PLAYER_COLORS: [u32; 24] = [
@@ -109,12 +112,15 @@ pub struct Game {
     /// Her karenin sahibi; `NO_PLAYER` tarafsız demektir.
     owner: Vec<PlayerId>,
     borders: Vec<HashSet<u32>>,
+    shores: Vec<HashSet<u32>>,
     players: Vec<Player>,
     units: Vec<Unit>,
     attacks: Vec<Attack>,
+    ships: Vec<Ship>,
+    shells: Vec<Shell>,
     pub rng: Pcg32,
     next_unit: u32,
-    next_attack: u64,
+    next_ship: u32,
     land_tiles: u32,
     spawn_deadline: u64,
     winner: Option<PlayerId>,
@@ -142,6 +148,7 @@ impl Game {
         let mut game = Self {
             owner: vec![NO_PLAYER; map.len()],
             borders: Vec::new(),
+            shores: Vec::new(),
             map,
             rules: rules.clone(),
             tick: 0,
@@ -149,9 +156,11 @@ impl Game {
             players: Vec::new(),
             units: Vec::new(),
             attacks: Vec::new(),
+            ships: Vec::new(),
+            shells: Vec::new(),
             rng: Pcg32::new(seed),
             next_unit: 1,
-            next_attack: 1,
+            next_ship: 1,
             land_tiles: owned_land,
             spawn_deadline: rules.spawn_ticks(),
             winner: None,
@@ -175,6 +184,7 @@ impl Game {
         let color = PLAYER_COLORS[id as usize % PLAYER_COLORS.len()];
         self.players.push(Player::new(id, kind, name, color));
         self.borders.push(HashSet::new());
+        self.shores.push(HashSet::new());
         id
     }
 
@@ -202,6 +212,81 @@ impl Game {
         &self.attacks
     }
 
+    pub fn ships(&self) -> &[Ship] {
+        &self.ships
+    }
+
+    pub fn ship(&self, id: u32) -> Option<&Ship> {
+        self.ships.iter().find(|s| s.id == id)
+    }
+
+    pub fn shells(&self) -> &[Shell] {
+        &self.shells
+    }
+
+    pub(crate) fn alloc_ship_id(&mut self) -> u32 {
+        let id = self.next_ship;
+        self.next_ship += 1;
+        id
+    }
+
+    pub(crate) fn push_ship(&mut self, ship: Ship) {
+        self.ships.push(ship);
+    }
+
+    pub(crate) fn ship_mut_by_index(&mut self, idx: usize) -> Option<&mut Ship> {
+        self.ships.get_mut(idx)
+    }
+
+    pub(crate) fn retain_ships<F: FnMut(&Ship) -> bool>(&mut self, f: F) {
+        self.ships.retain(f);
+    }
+
+    pub(crate) fn push_shell(&mut self, shell: Shell) {
+        self.shells.push(shell);
+    }
+
+    pub(crate) fn take_shells(&mut self) -> Vec<Shell> {
+        std::mem::take(&mut self.shells)
+    }
+
+    pub(crate) fn set_shells(&mut self, shells: Vec<Shell>) {
+        self.shells = shells;
+    }
+
+    pub(crate) fn seed_amphibious_attack(
+        &mut self,
+        attacker: PlayerId,
+        target: Option<PlayerId>,
+        troops: f64,
+        beachhead: &[u32],
+    ) {
+        if let Some(idx) = self
+            .attacks
+            .iter()
+            .position(|a| a.attacker == attacker && a.target == target)
+        {
+            let mut attacks = std::mem::take(&mut self.attacks);
+            attacks[idx].troops += troops;
+            for &tile in beachhead {
+                attacks[idx].seed_around(self, tile);
+            }
+            self.attacks = attacks;
+            return;
+        }
+        let mut a = Attack::new(attacker, target, troops);
+        for &tile in beachhead {
+            a.seed_around(self, tile);
+        }
+        if a.has_front() {
+            self.attacks.push(a);
+        } else if self.player(attacker).is_some_and(|p| p.alive) {
+            let cap = self.max_troops(attacker);
+            let p = &mut self.players[attacker as usize];
+            p.troops = (p.troops + troops).min(cap);
+        }
+    }
+
     pub fn winner(&self) -> Option<PlayerId> {
         self.winner
     }
@@ -210,25 +295,13 @@ impl Game {
         self.land_tiles
     }
 
-    pub fn owned_tiles(&self) -> u32 {
-        self.owner.iter().filter(|&&o| o != NO_PLAYER).count() as u32
-    }
-
     pub fn owner_at(&self, tile: u32) -> Option<PlayerId> {
         let o = self.owner[tile as usize];
         (o != NO_PLAYER).then_some(o)
     }
 
-    pub fn owner_raw(&self, tile: u32) -> PlayerId {
-        self.owner[tile as usize]
-    }
-
     pub fn owner_list(&self) -> &[PlayerId] {
         &self.owner
-    }
-
-    pub fn is_owned_by(&self, tile: u32, player: PlayerId) -> bool {
-        self.owner[tile as usize] == player
     }
 
     pub fn stats(&self) -> GameStats {
@@ -241,30 +314,16 @@ impl Game {
         GameStats {
             land_tiles: self.land_tiles,
             owned_tiles: owned,
-            human_tiles: self.players[self.human as usize].tiles,
             living_players: self.players.iter().filter(|p| p.alive).count() as u32,
-            attacks: self.attacks.len() as u32,
         }
-    }
-
-    pub fn views(&self) -> Vec<PlayerView> {
-        self.players
-            .iter()
-            .map(|p| PlayerView {
-                id: p.id,
-                kind: p.kind,
-                name: p.name.clone(),
-                color: p.color,
-                troops: p.troops,
-                gold: p.gold,
-                tiles: p.tiles,
-                alive: p.alive,
-            })
-            .collect()
     }
 
     pub fn border_tiles_of(&self, player: PlayerId) -> impl Iterator<Item = u32> + '_ {
         self.borders[player as usize].iter().copied()
+    }
+
+    pub fn shore_tiles_of(&self, player: PlayerId) -> impl Iterator<Item = u32> + '_ {
+        self.shores[player as usize].iter().copied()
     }
 
     pub fn tiles_of(&self, player: PlayerId) -> impl Iterator<Item = u32> + '_ {
@@ -275,12 +334,17 @@ impl Game {
             .map(|(i, _)| i as u32)
     }
 
-    pub fn has_unit_at(&self, tile: u32) -> bool {
-        self.units.iter().any(|u| u.tile == tile)
-    }
-
     pub fn unit_at(&self, tile: u32) -> Option<&Unit> {
         self.units.iter().find(|u| u.tile == tile)
+    }
+
+    fn unit_at_tile(&self, tile: u32) -> bool {
+        self.unit_at(tile).is_some()
+    }
+
+    /// Sahiplenilebilir kara karesi mi (kaya ve su değil).
+    pub fn is_conquerable(&self, tile: u32) -> bool {
+        self.map.is_land(tile) && !self.map.is_impassable(tile)
     }
 
     pub fn city_count(&self, player: PlayerId) -> u32 {
@@ -297,15 +361,37 @@ impl Game {
             .count() as u32
     }
 
+    pub fn port_count(&self, player: PlayerId) -> u32 {
+        self.units
+            .iter()
+            .filter(|u| u.owner == player && u.kind == UnitKind::Port && !u.is_under_construction())
+            .count() as u32
+    }
+
+    pub fn warship_count(&self, player: PlayerId) -> u32 {
+        self.ships
+            .iter()
+            .filter(|s| s.owner == player && s.is_warship())
+            .count() as u32
+    }
+
+    pub fn transport_count(&self, player: PlayerId) -> u32 {
+        self.ships
+            .iter()
+            .filter(|s| s.owner == player && s.is_transport())
+            .count() as u32
+    }
+
+    pub fn warship_cost(&self, player: PlayerId) -> f64 {
+        warship_gold_cost(self.warship_count(player))
+    }
+
     pub fn max_troops(&self, player: PlayerId) -> f64 {
         let Some(p) = self.player(player) else {
             return 0.0;
         };
-        let mut cap = self.rules.troop_cap(p.tiles, p.kind);
-        if p.kind == PlayerKind::Human {
-            cap += self.city_count(player) as f64 * self.rules.city_troop_cap;
-        }
-        cap
+        self.rules.troop_cap(p.tiles, p.kind)
+            + self.city_count(player) as f64 * self.rules.city_troop_cap
     }
 
     /// Doğma evresinde insan oyuncuyu verilen kareye yerleştirir ve oyunu başlatır.
@@ -320,12 +406,12 @@ impl Game {
             return Err(ActionError::Occupied);
         }
         self.place_player(self.human, tile);
-        // Kalan yapay zekâları hemen yerleştir.
+        // Henüz doğmamış yapay zekâları hemen yerleştir.
         let rest: Vec<PlayerId> = self
             .players
             .iter()
+            .filter(|p| !p.spawned && p.id != self.human)
             .map(|p| p.id)
-            .filter(|&id| id != self.human)
             .collect();
         for id in rest {
             self.spawn_ai(id);
@@ -476,7 +562,7 @@ impl Game {
             let income = match kind {
                 PlayerKind::Bot => self.rules.bot_gold_per_tick,
                 _ => self.rules.human_gold_per_tick,
-            };
+            } + self.port_count(id) as f64 * self.rules.port_gold_per_tick;
             let p = &mut self.players[i];
             p.troops = (p.troops + growth * scale).min(cap);
             p.gold = (p.gold + income).min(self.rules.max_gold);
@@ -498,6 +584,13 @@ impl Game {
                 i += 1;
             } else {
                 let a = attacks.remove(i);
+                if a.troops > 0.0
+                    && self.player(a.attacker).is_some_and(|p| p.alive)
+                {
+                    let cap = self.max_troops(a.attacker);
+                    let p = &mut self.players[a.attacker as usize];
+                    p.troops = (p.troops + a.troops).min(cap);
+                }
                 if let Some(target) = a.target
                     && let Some(p) = self.player(target)
                     && p.tiles == 0
@@ -508,6 +601,9 @@ impl Game {
             }
         }
         self.attacks = attacks;
+
+        // Deniz taşıtları, savaş gemileri ve topçu mermileri.
+        self.step_naval();
 
         // Yapay zekâ sırası dışarıdan (pbattle-ai) sürülür.
         report.eliminated = self.eliminated_this_tick.first().copied();
@@ -527,11 +623,8 @@ impl Game {
         self.eliminated_this_tick.push(player);
         self.units.retain(|u| u.owner != player);
         self.attacks.retain(|a| a.attacker != player);
-        for p in &mut self.players {
-            if p.id != player {
-                p.kills = p.kills.saturating_add(1);
-            }
-        }
+        self.ships.retain(|s| s.owner != player);
+        self.shells.retain(|s| s.owner != player);
     }
 
     fn check_win(&mut self, report: &mut TickReport) {
@@ -580,19 +673,19 @@ impl Game {
             }
             for i in captured.into_iter().rev() {
                 let under = self.units[i].is_under_construction();
-                let is_city = self.units[i].kind == UnitKind::City;
-                let id = self.units[i].id;
+                let kind = self.units[i].kind;
                 if under {
-                    self.units.retain(|x| x.id != id);
-                    self.players[old as usize].units.retain(|&x| x != id);
-                    if is_city {
-                        let p = &mut self.players[old as usize];
-                        p.built_cities = p.built_cities.saturating_sub(1);
+                    self.units.remove(i);
+                    let p = &mut self.players[old as usize];
+                    match kind {
+                        UnitKind::City => p.built_cities = p.built_cities.saturating_sub(1),
+                        UnitKind::DefensePost => {
+                            p.built_defense_posts = p.built_defense_posts.saturating_sub(1);
+                        }
+                        UnitKind::Port => p.built_ports = p.built_ports.saturating_sub(1),
                     }
                 } else {
                     self.units[i].owner = new_owner;
-                    self.players[old as usize].units.retain(|&x| x != id);
-                    self.players[new_owner as usize].units.push(id);
                 }
             }
             if self.players[old as usize].tiles == 0 {
@@ -609,10 +702,16 @@ impl Game {
         if old != NO_PLAYER {
             let p = &mut self.players[old as usize];
             p.tiles = p.tiles.saturating_sub(1);
+            if self.map.is_shoreline(tile) {
+                self.shores[old as usize].remove(&tile);
+            }
         }
         self.owner[tile as usize] = new_owner;
         if new_owner != NO_PLAYER {
             self.players[new_owner as usize].tiles += 1;
+            if self.map.is_shoreline(tile) {
+                self.shores[new_owner as usize].insert(tile);
+            }
         }
         let affected = [old, new_owner];
         for p in affected {
@@ -650,23 +749,20 @@ impl Game {
         }
     }
 
-    /// Saldırı başlatır. `ratio` gönderilen ordunun oranıdır.
+    /// Saldırı başlatır; `ratio` gönderilen ordunun oranıdır. Aynı hedefe
+    /// süren bir saldırı varsa askerler ona eklenir.
     pub fn attack_with_ratio(
         &mut self,
         attacker: PlayerId,
         target: Option<PlayerId>,
-        source: Option<u32>,
         ratio: f64,
     ) -> Result<(), ActionError> {
         if self.phase != GamePhase::Playing {
             return Err(ActionError::NotPlaying);
         }
-        let (troops, kind) = {
-            let p = self.player(attacker).ok_or(ActionError::Dead)?;
-            if !p.alive {
-                return Err(ActionError::Dead);
-            }
-            (p.troops, p.kind)
+        let troops = match self.player(attacker) {
+            Some(p) if p.alive => p.troops,
+            _ => return Err(ActionError::Dead),
         };
         if let Some(t) = target {
             let p = self.player(t).ok_or(ActionError::InvalidTarget)?;
@@ -674,29 +770,28 @@ impl Game {
                 return Err(ActionError::InvalidTarget);
             }
             if p.is_immune(self.tick) {
-                return Err(ActionError::InvalidTarget);
+                return Err(ActionError::Immune);
             }
         }
-        let ratio = ratio.clamp(0.01, 1.0);
-        let send = troops * ratio;
+        let send = troops * ratio.clamp(0.01, 1.0);
         if send < 100.0 {
             return Err(ActionError::NotEnoughTroops);
         }
-        if let Some(src) = source
-            && self.owner_at(src) != Some(attacker)
+        if let Some(a) = self
+            .attacks
+            .iter_mut()
+            .find(|a| a.attacker == attacker && a.target == target)
         {
-            return Err(ActionError::InvalidTile);
+            a.troops += send;
+            self.players[attacker as usize].troops -= send;
+            return Ok(());
+        }
+        let mut a = Attack::new(attacker, target, send);
+        a.refresh(self);
+        if !a.has_front() {
+            return Err(ActionError::NoBorder);
         }
         self.players[attacker as usize].troops -= send;
-        self.players[attacker as usize].last_attack_tick = self.tick;
-        let mut a = Attack::new(self.next_attack, attacker, target, send);
-        self.next_attack += 1;
-        a.seed(&mut *self, source);
-        if a.border.is_empty() {
-            self.players[attacker as usize].troops += send;
-            return Err(ActionError::InvalidTarget);
-        }
-        let _ = kind;
         self.attacks.push(a);
         Ok(())
     }
@@ -714,7 +809,7 @@ impl Game {
         } else {
             self.rules.bot_attack_ratio
         };
-        self.attack_with_ratio(attacker, target, None, ratio)
+        self.attack_with_ratio(attacker, target, ratio)
     }
 
     pub fn build_at(
@@ -726,26 +821,34 @@ impl Game {
         if self.phase != GamePhase::Playing {
             return Err(ActionError::NotPlaying);
         }
-        let (gold, cities, posts, kind) = {
+        let (gold, cities, posts, ports) = {
             let p = self.player(player).ok_or(ActionError::Dead)?;
             if !p.alive {
                 return Err(ActionError::Dead);
             }
-            (p.gold, p.built_cities, p.built_defense_posts, p.kind)
+            (p.gold, p.built_cities, p.built_defense_posts, p.built_ports)
         };
         if self.owner_at(tile) != Some(player) || self.map.is_impassable(tile) {
-            return Err(ActionError::Occupied);
+            return Err(ActionError::NotOwned);
         }
-        if self.has_unit_at(tile) {
+        if what == Buildable::Port
+            && (!self.map.is_shoreline(tile)
+                || self.map.sea_nav().adjacent_water(&self.map, tile).is_none())
+        {
+            return Err(ActionError::NotShore);
+        }
+        if self.unit_at_tile(tile) {
             return Err(ActionError::Occupied);
         }
         let limit = match what {
             Buildable::City => self.rules.max_cities,
             Buildable::DefensePost => self.rules.max_defense_posts,
+            Buildable::Port => self.rules.max_ports,
         };
         let used = match what {
             Buildable::City => cities,
             Buildable::DefensePost => posts,
+            Buildable::Port => ports,
         };
         if used >= limit {
             return Err(ActionError::LimitReached);
@@ -769,6 +872,7 @@ impl Game {
         match what {
             Buildable::City => p.built_cities += 1,
             Buildable::DefensePost => p.built_defense_posts += 1,
+            Buildable::Port => p.built_ports += 1,
         }
         let u = Unit {
             id: self.next_unit,
@@ -776,24 +880,26 @@ impl Game {
             owner: player,
             tile,
             build_left: what.build_ticks(&self.rules),
-            level: 1,
         };
         self.next_unit += 1;
-        let id = u.id;
         self.units.push(u);
-        self.players[player as usize].units.push(id);
-        let _ = kind;
         Ok(())
     }
 
     /// Yapay zekâ için uygun bir inşaat karesi seçer.
     pub fn auto_build_tile(&mut self, player: PlayerId, what: Buildable) -> Option<u32> {
         let min2 = (self.rules.structure_min_dist * self.rules.structure_min_dist) as i64;
-        let mut candidates: Vec<u32> = self.tiles_of(player).collect();
+        let mut candidates: Vec<u32> = if what == Buildable::Port {
+            let mut shores: Vec<u32> = self.shore_tiles_of(player).collect();
+            shores.sort_unstable();
+            shores
+        } else {
+            self.tiles_of(player).collect()
+        };
         self.rng.shuffle(&mut candidates);
         candidates.truncate(400);
         for t in candidates {
-            if self.has_unit_at(t) || self.map.is_impassable(t) {
+            if self.unit_at_tile(t) {
                 continue;
             }
             let x = self.map.x(t) as i64;
@@ -806,7 +912,7 @@ impl Game {
             if !ok {
                 continue;
             }
-            // Şehirler iç bölgede, savunma noktaları sınırda olsun.
+            // Şehirler iç bölgede, savunma noktaları sınırda, limanlar gezilebilir kıyıda olsun.
             match what {
                 Buildable::City => {
                     if !self.borders[player as usize].contains(&t) {
@@ -815,6 +921,13 @@ impl Game {
                 }
                 Buildable::DefensePost => {
                     if self.borders[player as usize].contains(&t) {
+                        return Some(t);
+                    }
+                }
+                Buildable::Port => {
+                    if self.map.is_shoreline(t)
+                        && self.map.sea_nav().adjacent_water(&self.map, t).is_some()
+                    {
                         return Some(t);
                     }
                 }
@@ -906,27 +1019,6 @@ impl Game {
         (atk_loss, def_loss, frac)
     }
 
-    /// Yapay zekâ için: sınır komşusu tarafsız kareler.
-    pub fn neutral_frontier(&self, player: PlayerId, limit: usize) -> Vec<u32> {
-        let mut buf = [0u32; 4];
-        let mut out = Vec::new();
-        for tile in self.border_tiles_of(player) {
-            let n = self.map.neighbors4(tile, &mut buf);
-            for &nb in &buf[..n] {
-                if self.map.is_land(nb)
-                    && !self.map.is_impassable(nb)
-                    && self.owner_at(nb).is_none()
-                {
-                    out.push(nb);
-                    if out.len() >= limit {
-                        return out;
-                    }
-                }
-            }
-        }
-        out
-    }
-
     /// Yapay zekâ için: sınırdaki düşman oyuncular ve temas kareleri.
     pub fn enemy_contacts(&self, player: PlayerId) -> Vec<(PlayerId, u32)> {
         let mut buf = [0u32; 4];
@@ -951,15 +1043,3 @@ fn sigmoid(x: f64, steepness: f64, midpoint: f64) -> f64 {
     1.0 / (1.0 + (-steepness * (x - midpoint)).exp())
 }
 
-/// Oyunu tohumdan kurar: harita üretimi + oyuncular.
-pub fn new_game(
-    seed: u64,
-    human_name: String,
-    nations: u32,
-    bots: u32,
-    size: (u32, u32),
-    rules: Rules,
-) -> Game {
-    let map = Map::generate(seed ^ 0x5eed, size.0, size.1, 0.42).expect("harita üretilemedi");
-    Game::new(map, human_name, nations, bots, rules, seed)
-}

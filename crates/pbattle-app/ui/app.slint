@@ -1,0 +1,1165 @@
+import { Theme, Caps, Figure, Panel, Btn, Segmented, Stepper, Meter } from "theme.slint";
+
+export struct BoardRow {
+    rank: int,
+    name: string,
+    color: color,
+    share: string,
+    troops: string,
+    me: bool,
+}
+
+export struct MapLabel {
+    x: length,
+    y: length,
+    name: string,
+    troops: string,
+    size: length,
+}
+
+export struct Marker {
+    x: length,
+    y: length,
+    size: length,
+    color: color,
+    kind: int, // 0 şehir, 1 savunma, 2 liman
+    building: bool,
+}
+
+export struct ShipMarker {
+    id: int,
+    x: length,
+    y: length,
+    size: length,
+    angle: angle,
+    color: color,
+    warship: bool,
+    selected: bool,
+    retreating: bool,
+    hp-frac: float,
+    veterancy: int,
+    label: string,
+}
+
+export struct ShellMarker {
+    x: length,
+    y: length,
+    color: color,
+}
+
+export struct RouteDot {
+    x: length,
+    y: length,
+    retreating: bool,
+}
+
+// Rust'ın doldurduğu durum.
+export global Hud {
+    in property <int> screen; // 0 menü, 1 oyun
+    in property <image> map-image;
+    in property <bool> panning;
+
+    in property <string> me-name;
+    in property <color> me-color;
+    in property <string> troops;
+    in property <string> troops-cap;
+    in property <float> troops-frac;
+    in property <string> gold;
+    in property <string> share;
+    in property <float> win-frac;
+    in property <int> cities;
+    in property <int> posts;
+    in property <int> ports;
+    in property <int> warships;
+    in property <int> transports;
+    in property <int> attacks-in;
+
+    in property <int> phase; // 0 doğma, 1 oyun, 2 bitti
+    in property <int> spawn-left;
+    in property <int> speed: 1;
+    in property <bool> paused;
+    in property <int> build-mode; // 0 yok, 1 şehir, 2 savunma, 3 liman, 4 savaş gemisi, 5 taşıma
+    in-out property <float> attack-ratio: 0.3;
+    in property <string> attack-troops;
+    in property <string> city-cost;
+    in property <string> post-cost;
+    in property <string> port-cost;
+    in property <string> warship-cost;
+    in property <bool> city-ok;
+    in property <bool> post-ok;
+    in property <bool> port-ok;
+    in property <bool> warship-ok;
+    in property <bool> transport-ok;
+
+    in property <[BoardRow]> board;
+    in property <[MapLabel]> labels;
+    in property <[Marker]> markers;
+    in property <[ShipMarker]> ships;
+    in property <[ShellMarker]> shells;
+    in property <[RouteDot]> route-dots;
+
+    in property <bool> ship-selected;
+    in property <bool> ship-mine;
+    in property <bool> ship-warship;
+    in property <bool> ship-retreating;
+    in property <string> ship-title;
+    in property <string> ship-owner;
+    in property <color> ship-color;
+    in property <string> ship-hp;
+    in property <float> ship-hp-frac;
+    in property <string> ship-meta;
+    in property <bool> ship-range-visible;
+    in property <length> ship-range-x;
+    in property <length> ship-range-y;
+    in property <length> ship-range-r;
+    in property <bool> ship-dest-visible;
+    in property <length> ship-dest-x;
+    in property <length> ship-dest-y;
+
+    in property <image> minimap;
+    in property <float> view-x;
+    in property <float> view-y;
+    in property <float> view-w;
+    in property <float> view-h;
+
+    in property <bool> hover-visible;
+    in property <length> hover-x;
+    in property <length> hover-y;
+    in property <string> hover-title;
+    in property <string> hover-detail;
+    in property <color> hover-color;
+
+    in property <string> toast;
+    in property <bool> toast-visible;
+
+    in property <int> outcome; // 0 yok, 1 zafer, 2 yenilgi
+    in property <string> outcome-detail;
+    in-out property <bool> outcome-dismissed;
+    in-out property <bool> pause-menu;
+    in-out property <bool> help;
+    in-out property <bool> board-open: true;
+    in property <bool> save-exists;
+
+    // Menü.
+    in-out property <string> name: "Komutan";
+    in-out property <int> map-size: 1;
+    in-out property <int> nations: 8;
+    in-out property <int> bots: 3;
+    in-out property <int> difficulty: 1;
+    in property <string> seed;
+    in property <string> preview-caption;
+}
+
+// Arayüzün Rust'a ilettiği eylemler.
+export global Act {
+    callback start();
+    callback resume-save();
+    callback quit();
+    callback reroll();
+    callback preview-changed();
+    callback to-menu();
+    callback save();
+    callback set-speed(int);
+    callback toggle-pause();
+    callback build(int);
+    callback retreat-ship();
+    callback clear-selection();
+    callback pointer(int, int, length, length); // tür: 0 bas, 1 bırak, 2 hareket; tuş: 0 sol, 1 sağ, 2 diğer
+    callback scroll(length, length, length);
+    callback minimap-jump(float, float);
+    callback key(string) -> bool;
+}
+
+component Swatch inherits Rectangle {
+    in property <color> tint;
+    width: 10px;
+    height: 10px;
+    background: root.tint;
+}
+
+component Stat inherits VerticalLayout {
+    in property <string> caption;
+    in property <string> value;
+    in property <string> sub;
+    alignment: center;
+    spacing: 1px;
+    Caps { text: root.caption; }
+    HorizontalLayout {
+        spacing: 4px;
+        Figure { text: root.value; }
+        if root.sub != "": Text {
+            text: root.sub;
+            font-size: 13px;
+            color: Theme.faint;
+            vertical-alignment: center;
+        }
+    }
+    @children
+}
+
+component Divider inherits Rectangle {
+    width: 1px;
+    background: Theme.line;
+}
+
+component PauseIcon inherits Rectangle {
+    in property <bool> paused;
+    width: 12px;
+    height: 12px;
+    if !root.paused: HorizontalLayout {
+        spacing: 4px;
+        Rectangle { width: 4px; background: Theme.text; }
+        Rectangle { width: 4px; background: Theme.text; }
+    }
+    if root.paused: Path {
+        width: 12px;
+        height: 12px;
+        fill: Theme.accent;
+        commands: "M 0 0 L 12 6 L 0 12 Z";
+    }
+}
+
+component TopBar inherits Panel {
+    in property <bool> compact;
+    height: 52px;
+    border-width: 0;
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.line;
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 18px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Swatch { tint: Hud.me-color; y: (parent.height - self.height) / 2; }
+            Text {
+                text: Hud.me-name;
+                font-family: Theme.cond;
+                font-weight: 600;
+                font-size: 18px;
+                letter-spacing: 0.6px;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+        }
+        Divider { }
+        Stat {
+            caption: "ASKER";
+            value: Hud.troops;
+            sub: "/ " + Hud.troops-cap;
+            min-width: 116px;
+            Meter { value: Hud.troops-frac; tint: Theme.text; }
+        }
+        Stat { caption: "ALTIN"; value: Hud.gold; min-width: 64px; }
+        Stat {
+            caption: "TOPRAK";
+            value: Hud.share;
+            min-width: 96px;
+            Meter { value: Hud.win-frac; tint: Theme.accent; mark: 1.0; }
+        }
+        if !root.compact: Stat { caption: "ŞEHİR · SAV · LİM"; value: Hud.cities + " · " + Hud.posts + " · " + Hud.ports; }
+        if !root.compact && (Hud.warships > 0 || Hud.transports > 0): Stat { caption: "DONANMA"; value: Hud.warships + "G · " + Hud.transports + "T"; }
+        if Hud.attacks-in > 0: Stat {
+            caption: "SALDIRI ALTINDA";
+            value: Hud.attacks-in + " cephe";
+        }
+        Rectangle { horizontal-stretch: 1; }
+
+        HorizontalLayout {
+            spacing: 6px;
+            padding-top: 10px;
+            padding-bottom: 10px;
+            Segmented {
+                width: 120px;
+                options: ["1×", "2×", "3×"];
+                value: Hud.speed - 1;
+                changed(i) => { Act.set-speed(i + 1); }
+            }
+            Rectangle {
+                width: 34px;
+                border-width: 1px;
+                border-color: Hud.paused ? Theme.accent : Theme.line;
+                background: pause-ta.has-hover ? Theme.raised : transparent;
+                PauseIcon { paused: Hud.paused; }
+                pause-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Act.toggle-pause(); }
+                }
+            }
+            Btn { text: "MENÜ"; hint: root.compact ? "" : "ESC"; width: root.compact ? 64px : 96px; clicked => { Hud.pause-menu = true; } }
+        }
+    }
+}
+
+component RatioSlider inherits Rectangle {
+    in-out property <float> value;
+    height: 24px;
+    function set(x: length) {
+        root.value = clamp(0.05 + 0.95 * (x / root.width), 0.05, 1.0);
+    }
+    for f in [0.25, 0.5, 0.75]: Rectangle {
+        x: root.width * (f - 0.05) / 0.95;
+        y: root.height / 2 + 4px;
+        width: 1px;
+        height: 4px;
+        background: Theme.faint;
+    }
+    Rectangle {
+        y: root.height / 2 - 1px;
+        height: 2px;
+        background: Theme.line;
+    }
+    Rectangle {
+        x: 0;
+        y: root.height / 2 - 1px;
+        height: 2px;
+        width: root.width * (root.value - 0.05) / 0.95;
+        background: Theme.accent;
+    }
+    Rectangle {
+        x: root.width * (root.value - 0.05) / 0.95 - 3px;
+        y: root.height / 2 - 8px;
+        width: 6px;
+        height: 16px;
+        background: ta.pressed || ta.has-hover ? Theme.text : Theme.text.darker(0.1);
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.set(self.mouse-x);
+            }
+        }
+        moved => { root.set(self.mouse-x); }
+        scroll-event(e) => {
+            root.value = clamp(root.value + (e.delta-y > 0 ? 0.05 : -0.05), 0.05, 1.0);
+            accept
+        }
+    }
+}
+
+component CommandDock inherits Panel {
+    width: 320px;
+    height: dock.preferred-height;
+    dock := VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        HorizontalLayout {
+            Caps { text: "SALDIRI GÜCÜ"; horizontal-stretch: 1; }
+            Caps { text: "Q / E"; color: Theme.faint; }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Figure { text: "%" + round(Hud.attack-ratio * 100); font-size: 22px; }
+            Text {
+                text: Hud.attack-troops + " asker";
+                color: Theme.muted;
+                vertical-alignment: center;
+            }
+        }
+        RatioSlider { value <=> Hud.attack-ratio; }
+        Rectangle { height: 1px; background: Theme.line; }
+        Caps { text: "İNŞA VE DONANMA"; }
+        HorizontalLayout {
+            spacing: 6px;
+            Btn {
+                horizontal-stretch: 1;
+                text: "ŞEHİR " + Hud.city-cost;
+                hint: "C";
+                active: Hud.build-mode == 1;
+                enabled: Hud.city-ok;
+                clicked => { Act.build(1); }
+            }
+            Btn {
+                horizontal-stretch: 1;
+                text: "SAVUNMA " + Hud.post-cost;
+                hint: "D";
+                active: Hud.build-mode == 2;
+                enabled: Hud.post-ok;
+                clicked => { Act.build(2); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Btn {
+                horizontal-stretch: 1;
+                text: "LİMAN " + Hud.port-cost;
+                hint: "P";
+                active: Hud.build-mode == 3;
+                enabled: Hud.port-ok;
+                clicked => { Act.build(3); }
+            }
+            Btn {
+                horizontal-stretch: 1;
+                text: "SAVAŞ G. " + Hud.warship-cost;
+                hint: "W";
+                active: Hud.build-mode == 4;
+                enabled: Hud.warship-ok;
+                clicked => { Act.build(4); }
+            }
+        }
+        Btn {
+            text: "DENİZ ÇIKARMASI";
+            hint: "T";
+            active: Hud.build-mode == 5;
+            enabled: Hud.transport-ok;
+            clicked => { Act.build(5); }
+        }
+        Text {
+            text: Hud.build-mode == 1 ? "Kendi toprağında bir kare seç. Şehir ordu sınırını +250K artırır."
+                : Hud.build-mode == 2 ? "Sınıra yakın bir kare seç. 30 kare içinde saldırıları 5 kat pahalı, 3 kat yavaş yapar."
+                : Hud.build-mode == 3 ? "Denize bakan bir kıyı karesi seç. Liman savaş gemisi üretir ve altın getirir."
+                : Hud.build-mode == 4 ? "Devriye için gezilebilir bir su karesi seç. Tamamlanmış limandan çıkar."
+                : Hud.build-mode == 5 ? "Çıkarma için hedef kıyıya tıkla: seçilen güçle taşıma gemisi kalkar."
+                : "Toprağa tıkla: komşuysa karadan, deniz aşırıysa gemiyle saldır. Gemileri tıklayıp seçebilirsin.";
+            wrap: word-wrap;
+            font-size: 13px;
+            color: Hud.build-mode != 0 ? Theme.warn : Theme.faint;
+        }
+    }
+}
+
+component ShipCard inherits Panel {
+    width: 320px;
+    height: sc.preferred-height;
+    sc := VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            Swatch { tint: Hud.ship-color; y: 4px; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 1px;
+                Caps { text: Hud.ship-title; color: Theme.text; }
+                Text {
+                    text: Hud.ship-owner;
+                    font-size: 13px;
+                    color: Theme.muted;
+                }
+            }
+            Btn {
+                text: "×";
+                width: 28px;
+                min-height: 24px;
+                clicked => { Act.clear-selection(); }
+            }
+        }
+        VerticalLayout {
+            spacing: 3px;
+            HorizontalLayout {
+                Caps { text: "GÖVDE"; horizontal-stretch: 1; }
+                Text { text: Hud.ship-hp; font-size: 12px; color: Theme.muted; }
+            }
+            Meter {
+                value: Hud.ship-hp-frac;
+                tint: Hud.ship-hp-frac > 0.55 ? #46a758 : Hud.ship-hp-frac > 0.25 ? Theme.warn : Theme.accent;
+            }
+        }
+        Text {
+            text: Hud.ship-meta;
+            font-size: 13px;
+            color: Theme.muted;
+            wrap: word-wrap;
+        }
+        if Hud.ship-mine && !Hud.ship-warship && !Hud.ship-retreating: Btn {
+            text: "GERİ ÇEKİL";
+            hint: "R";
+            primary: true;
+            clicked => { Act.retreat-ship(); }
+        }
+        if Hud.ship-mine && Hud.ship-warship: Text {
+            text: "Suda sağ tıklayarak devriye bölgesini taşıyabilirsin.";
+            font-size: 12px;
+            color: Theme.faint;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component Board inherits Panel {
+    width: 248px;
+    height: board.preferred-height;
+    board := VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+        HorizontalLayout {
+            Caps { text: "LİDERLER"; horizontal-stretch: 1; }
+            Caps { text: "TAB"; color: Theme.faint; }
+        }
+        for row in Hud.board: HorizontalLayout {
+            spacing: 8px;
+            height: 20px;
+            Text {
+                text: row.rank;
+                width: 16px;
+                font-size: 12px;
+                color: Theme.faint;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+            Swatch { tint: row.color; y: 5px; }
+            Text {
+                text: row.name;
+                horizontal-stretch: 1;
+                overflow: elide;
+                font-size: 14px;
+                font-weight: row.me ? 600 : 400;
+                color: row.me ? Theme.text : Theme.muted;
+                vertical-alignment: center;
+            }
+            Text {
+                text: row.share;
+                width: 46px;
+                font-size: 13px;
+                color: row.me ? Theme.text : Theme.muted;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+            Text {
+                text: row.troops;
+                width: 44px;
+                font-size: 13px;
+                color: Theme.faint;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+component Minimap inherits Panel {
+    in property <length> inner-w: 232px;
+    width: self.inner-w + 16px;
+    height: img.height + 16px;
+    img := Image {
+        x: 8px;
+        y: 8px;
+        width: root.inner-w;
+        height: self.width * (self.source.height > 0 ? self.source.height / max(1, self.source.width) : 0.6);
+        source: Hud.minimap;
+        image-rendering: pixelated;
+    }
+    Rectangle {
+        x: img.x + img.width * clamp(Hud.view-x, 0, 1);
+        y: img.y + img.height * clamp(Hud.view-y, 0, 1);
+        width: img.width * clamp(Hud.view-w, 0, 1 - clamp(Hud.view-x, 0, 1));
+        height: img.height * clamp(Hud.view-h, 0, 1 - clamp(Hud.view-y, 0, 1));
+        border-width: 1px;
+        border-color: Theme.text;
+    }
+    TouchArea {
+        x: img.x;
+        y: img.y;
+        width: img.width;
+        height: img.height;
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                Act.minimap-jump(self.mouse-x / self.width, self.mouse-y / self.height);
+            }
+        }
+        moved => { Act.minimap-jump(self.mouse-x / self.width, self.mouse-y / self.height); }
+    }
+}
+
+component Modal inherits Rectangle {
+    background: #000000a0;
+    TouchArea { scroll-event(e) => { accept } }
+    @children
+}
+
+component Card inherits Panel {
+    width: 360px;
+    height: card.preferred-height;
+    in property <string> kicker;
+    in property <string> heading;
+    in property <string> detail;
+    in property <color> kicker-color: Theme.accent;
+    card := VerticalLayout {
+        padding: 24px;
+        spacing: 10px;
+        Caps { text: root.kicker; color: root.kicker-color; font-size: 12px; }
+        Text {
+            text: root.heading;
+            font-family: Theme.cond;
+            font-weight: 600;
+            font-size: 34px;
+            color: Theme.text;
+        }
+        if root.detail != "": Text {
+            text: root.detail;
+            wrap: word-wrap;
+            color: Theme.muted;
+        }
+        Rectangle { height: 6px; }
+        @children
+    }
+}
+
+component HelpRow inherits HorizontalLayout {
+    in property <string> keys;
+    in property <string> what;
+    spacing: 16px;
+    Text {
+        text: root.keys;
+        width: 120px;
+        font-family: Theme.cond;
+        font-weight: 600;
+        letter-spacing: 1px;
+        color: Theme.text;
+    }
+    Text { text: root.what; color: Theme.muted; horizontal-stretch: 1; wrap: word-wrap; }
+}
+
+component GameScreen inherits Rectangle {
+    // Seçili savaş gemisi topçu menzili.
+    if Hud.ship-range-visible: Rectangle {
+        x: Hud.ship-range-x - Hud.ship-range-r;
+        y: Hud.ship-range-y - Hud.ship-range-r;
+        width: Hud.ship-range-r * 2;
+        height: Hud.ship-range-r * 2;
+        border-radius: Hud.ship-range-r;
+        border-width: 1px;
+        border-color: #f5f1e855;
+        background: #f5f1e80b;
+    }
+
+    // Seçili geminin deniz A* rotası.
+    for d in Hud.route-dots: Rectangle {
+        x: d.x - 2px;
+        y: d.y - 2px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: d.retreating ? Theme.warn : #f5f1e8cc;
+    }
+
+    // Seçili geminin hedef / devriye nişangâhı.
+    if Hud.ship-dest-visible: Rectangle {
+        x: Hud.ship-dest-x - 7px;
+        y: Hud.ship-dest-y - 7px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        border-width: 1.5px;
+        border-color: Hud.ship-retreating ? Theme.warn : Theme.accent;
+        Rectangle {
+            x: 5px;
+            y: 5px;
+            width: 4px;
+            height: 4px;
+            background: Hud.ship-retreating ? Theme.warn : Theme.accent;
+        }
+    }
+
+    // Harita üstü yapı işaretleri (şehir, savunma noktası, liman).
+    for m in Hud.markers: Rectangle {
+        x: m.x - m.size / 2;
+        y: m.y - m.size / 2;
+        width: m.size;
+        height: m.size;
+        opacity: m.building ? 0.5 : 1;
+        if m.kind != 2: Rectangle {
+            width: m.kind == 0 ? parent.width : parent.width * 0.72;
+            height: self.width;
+            background: m.color;
+            border-width: max(1px, m.size / 9);
+            border-color: #f5f1e8;
+            transform-rotation: m.kind == 0 ? 0deg : 45deg;
+        }
+        if m.kind == 0: Rectangle {
+            width: parent.width * 0.3;
+            height: self.width;
+            background: #f5f1e8;
+        }
+        if m.kind == 2: Rectangle {
+            width: parent.width * 0.96;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: m.color;
+            border-width: max(1.5px, m.size / 8);
+            border-color: #9ad0ec;
+            Rectangle {
+                width: parent.width * 0.52;
+                height: max(1.5px, parent.height * 0.16);
+                background: #f5f1e8;
+            }
+            Rectangle {
+                width: max(1.5px, parent.width * 0.16);
+                height: parent.height * 0.52;
+                background: #f5f1e8;
+            }
+        }
+    }
+
+    // Deniz taşıtları ve savaş gemileri.
+    for s in Hud.ships: Rectangle {
+        x: s.x - s.size;
+        y: s.y - s.size;
+        width: s.size * 2;
+        height: s.size * 2;
+
+        if s.selected: Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            border-radius: self.width / 2;
+            border-width: 1.5px;
+            border-color: s.retreating ? Theme.warn : #f5f1e8;
+            background: #f5f1e814;
+        }
+
+        // Yönlendirilmiş gemi gövdesi.
+        Rectangle {
+            x: (parent.width - s.size * 1.15) / 2;
+            y: (parent.height - s.size * 1.15) / 2;
+            width: s.size * 1.15;
+            height: s.size * 1.15;
+            transform-rotation: s.angle;
+
+            if s.warship: Path {
+                width: parent.width;
+                height: parent.height;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                fill: s.color;
+                stroke: #f5f1e8;
+                stroke-width: 1.6px;
+                commands: "M 23 12 L 15 5 L 3 7 L 1 12 L 3 17 L 15 19 Z";
+            }
+            if !s.warship: Path {
+                width: parent.width;
+                height: parent.height;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                fill: s.color;
+                stroke: s.retreating ? Theme.warn : #f5f1e8;
+                stroke-width: 1.5px;
+                commands: "M 21 12 L 15 6 L 4 6 L 4 18 L 15 18 Z";
+            }
+        }
+
+        // Sağlık çubuğu (hasarlıysa ya da seçiliyse).
+        if s.hp-frac < 0.99 || s.selected: Rectangle {
+            x: (parent.width - s.size * 1.3) / 2;
+            y: 0px;
+            width: s.size * 1.3;
+            height: 3px;
+            background: Theme.ink;
+            Rectangle {
+                x: 0;
+                width: parent.width * clamp(s.hp-frac, 0, 1);
+                background: s.hp-frac > 0.55 ? #46a758 : s.hp-frac > 0.25 ? Theme.warn : Theme.accent;
+            }
+        }
+
+        // Gazilik yıldız kareleri (savaş gemisi rütbesi 1..=3).
+        if s.warship && s.veterancy > 0: HorizontalLayout {
+            x: (parent.width - self.preferred-width) / 2;
+            y: parent.height - 4px;
+            width: self.preferred-width;
+            height: 4px;
+            spacing: 2px;
+            Rectangle { width: 4px; height: 4px; background: #ffd166; }
+            if s.veterancy >= 2: Rectangle { width: 4px; height: 4px; background: #ffd166; }
+            if s.veterancy >= 3: Rectangle { width: 4px; height: 4px; background: #ffd166; }
+        }
+
+        // Taşıma gemisindeki asker etiketi.
+        if s.label != "": Text {
+            x: (parent.width - self.preferred-width) / 2;
+            y: parent.height - 2px;
+            text: s.label;
+            font-family: Theme.cond;
+            font-weight: 600;
+            font-size: 11px;
+            color: s.retreating ? Theme.warn : #f5f1e8;
+            stroke: #0c0f12d0;
+            stroke-width: 2px;
+            stroke-style: outside;
+        }
+    }
+
+    // Topçu mermileri.
+    for sh in Hud.shells: Rectangle {
+        x: sh.x - 3px;
+        y: sh.y - 3px;
+        width: 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: #ffd166;
+        border-width: 1px;
+        border-color: sh.color;
+    }
+
+    for l in Hud.labels: VerticalLayout {
+        width: self.preferred-width;
+        height: self.preferred-height;
+        x: l.x - self.width / 2;
+        y: l.y - self.height / 2;
+        alignment: center;
+        spacing: 0px;
+        Text {
+            text: l.name;
+            font-family: Theme.cond;
+            font-weight: 600;
+            font-size: l.size;
+            color: #f5f1e8;
+            stroke: #0c0f12b0;
+            stroke-width: max(1.5px, l.size / 7);
+            stroke-style: outside;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: l.troops;
+            font-family: Theme.body;
+            font-weight: 500;
+            font-size: l.size * 0.8;
+            color: #f5f1e8d8;
+            stroke: #0c0f12b0;
+            stroke-width: max(1.5px, l.size / 8);
+            stroke-style: outside;
+            horizontal-alignment: center;
+        }
+    }
+
+    if Hud.hover-visible: Rectangle {
+        x: min(Hud.hover-x + 16px, root.width - self.width - 8px);
+        y: min(Hud.hover-y + 18px, root.height - self.height - 8px);
+        width: tip.preferred-width;
+        height: tip.preferred-height;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line;
+        tip := VerticalLayout {
+            padding: 8px;
+            padding-left: 10px;
+            padding-right: 12px;
+            spacing: 2px;
+            HorizontalLayout {
+                spacing: 6px;
+                Swatch { tint: Hud.hover-color; y: 4px; }
+                Text {
+                    text: Hud.hover-title;
+                    font-family: Theme.cond;
+                    font-weight: 600;
+                    font-size: 15px;
+                    color: Theme.text;
+                }
+            }
+            if Hud.hover-detail != "": Text {
+                text: Hud.hover-detail;
+                font-size: 13px;
+                color: Theme.muted;
+            }
+        }
+    }
+
+    TopBar { x: 0; y: 0; width: root.width; compact: root.width < 1100px; }
+
+    if Hud.board-open && root.width >= 900px: Board {
+        x: root.width - self.width - 12px;
+        y: 64px;
+    }
+
+    dock-panel := CommandDock {
+        x: 12px;
+        y: root.height - self.height - 12px;
+    }
+
+    if Hud.ship-selected: ShipCard {
+        x: 12px;
+        y: dock-panel.y - self.height - 8px;
+    }
+
+    Minimap {
+        x: root.width - self.width - 12px;
+        y: root.height - self.height - 12px;
+    }
+
+    if Hud.phase == 0: Rectangle {
+        x: (root.width - self.width) / 2;
+        y: 68px;
+        width: spawn.preferred-width;
+        height: spawn.preferred-height;
+        background: Theme.accent;
+        spawn := HorizontalLayout {
+            padding: 10px;
+            padding-left: 18px;
+            padding-right: 18px;
+            spacing: 14px;
+            Text {
+                text: "BAŞLANGIÇ NOKTANI SEÇ";
+                font-family: Theme.cond;
+                font-weight: 600;
+                font-size: 17px;
+                letter-spacing: 1.6px;
+                color: Theme.accent-ink;
+                vertical-alignment: center;
+            }
+            Text {
+                text: "Bir kara parçasına tıkla · " + Hud.spawn-left + " sn";
+                color: Theme.accent-ink;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    if Hud.paused && !Hud.pause-menu && Hud.phase != 2: Rectangle {
+        x: (root.width - self.width) / 2;
+        y: 68px;
+        width: 140px;
+        height: 30px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.accent;
+        Caps { text: "DURAKLATILDI"; color: Theme.text; font-size: 13px; }
+    }
+
+    if Hud.toast-visible: Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 24px;
+        width: toast.preferred-width;
+        height: toast.preferred-height;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line;
+        Rectangle { x: 0; width: 3px; background: Theme.accent; }
+        toast := HorizontalLayout {
+            padding: 10px;
+            padding-left: 16px;
+            padding-right: 16px;
+            Text { text: Hud.toast; color: Theme.text; }
+        }
+    }
+
+    if Hud.outcome != 0 && !Hud.outcome-dismissed: Modal {
+        Card {
+            kicker: Hud.outcome == 1 ? "ZAFER" : "YENİLGİ";
+            kicker-color: Hud.outcome == 1 ? Theme.accent : Theme.muted;
+            heading: Hud.outcome == 1 ? "Dünya senin." : "Cephe çöktü.";
+            detail: Hud.outcome-detail;
+            Btn { text: "YENİ OYUN"; primary: true; clicked => { Act.to-menu(); } }
+            Btn { text: "HARİTAYI İZLE"; clicked => { Hud.outcome-dismissed = true; } }
+        }
+    }
+
+    if Hud.pause-menu: Modal {
+        Card {
+            kicker: "DURAKLATILDI";
+            heading: "Harekât masası";
+            Btn { text: "DEVAM ET"; hint: "ESC"; primary: true; clicked => { Hud.pause-menu = false; } }
+            Btn { text: "KAYDET"; hint: "F5"; clicked => { Act.save(); } }
+            Btn { text: "KISAYOLLAR"; hint: "F1"; clicked => { Hud.pause-menu = false; Hud.help = true; } }
+            Btn { text: "ANA MENÜ"; clicked => { Act.to-menu(); } }
+        }
+    }
+
+    if Hud.help: Modal {
+        Card {
+            width: 480px;
+            kicker: "KISAYOLLAR";
+            heading: "Nasıl oynanır";
+            detail: "Kara karelerinin %80'ini alan kazanır. Ordun toprağınla büyür; şehirler sınırını yükseltir.";
+            HelpRow { keys: "SOL TIK"; what: "Tarafsız ya da düşman toprağa saldır"; }
+            HelpRow { keys: "SÜRÜKLE"; what: "Haritayı kaydır (sol ya da sağ tuş)"; }
+            HelpRow { keys: "TEKERLEK"; what: "Yakınlaştır, uzaklaştır"; }
+            HelpRow { keys: "Q · E"; what: "Saldırı gücünü %5 azalt, artır"; }
+            HelpRow { keys: "C · D · P"; what: "Şehir, savunma noktası, liman kur"; }
+            HelpRow { keys: "W · T · R"; what: "Savaş gemisi, deniz çıkarması, geri çekil"; }
+            HelpRow { keys: "SAĞ TIK"; what: "İnşadan çık veya seçili savaş gemisini taşı"; }
+            HelpRow { keys: "BOŞLUK · 1 2 3"; what: "Duraklat, oyun hızı"; }
+            HelpRow { keys: "TAB · H"; what: "Liderler tablosu, haritayı ortala"; }
+            HelpRow { keys: "F5 · F9 · F11"; what: "Kaydet, yükle, tam ekran"; }
+            Btn { text: "KAPAT"; hint: "F1"; clicked => { Hud.help = false; } }
+        }
+    }
+}
+
+component Field inherits VerticalLayout {
+    in property <string> caption;
+    spacing: 6px;
+    Caps { text: root.caption; }
+    @children
+}
+
+component MenuScreen inherits Rectangle {
+    Panel {
+        x: 0;
+        y: 0;
+        width: 400px;
+        height: root.height;
+        border-width: 0;
+        Rectangle {
+            x: parent.width - 1px;
+            width: 1px;
+            background: Theme.line;
+        }
+        VerticalLayout {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: self.preferred-height;
+            alignment: start;
+            padding: 36px;
+            padding-top: 44px;
+            spacing: 22px;
+
+            VerticalLayout {
+                spacing: 10px;
+                Text {
+                    text: "PBATTLE";
+                    font-family: Theme.cond;
+                    font-weight: 600;
+                    font-size: 64px;
+                    letter-spacing: 6px;
+                    color: Theme.text;
+                }
+                Rectangle {
+                    height: 3px;
+                    Rectangle { x: 0; width: 48px; background: Theme.accent; }
+                }
+                Text {
+                    text: "Ordunu büyüt, sınırı it, dünyayı al. Çevrimdışı bölge savaşı.";
+                    wrap: word-wrap;
+                    color: Theme.muted;
+                }
+            }
+
+            Field {
+                caption: "KOMUTAN";
+                Rectangle {
+                    height: 34px;
+                    border-width: 1px;
+                    border-color: name-input.has-focus ? Theme.accent : Theme.line;
+                    name-input := TextInput {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        text <=> Hud.name;
+                        color: Theme.text;
+                        font-size: 15px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        selection-background-color: Theme.accent.with-alpha(0.4);
+                    }
+                }
+            }
+            Field {
+                caption: "HARİTA";
+                Segmented {
+                    options: ["KÜÇÜK", "ORTA", "BÜYÜK"];
+                    value <=> Hud.map-size;
+                    changed => { Act.preview-changed(); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                Field {
+                    caption: "ULUSLAR";
+                    Stepper { minimum: 1; maximum: 23; value <=> Hud.nations; }
+                }
+                Field {
+                    caption: "KABİLELER";
+                    Stepper { minimum: 0; maximum: 8; value <=> Hud.bots; }
+                }
+            }
+            Field {
+                caption: "ZORLUK";
+                Segmented {
+                    options: ["KOLAY", "NORMAL", "ZOR"];
+                    value <=> Hud.difficulty;
+                }
+            }
+            Field {
+                caption: "TOHUM";
+                HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        Figure { x: 10px; text: Hud.seed; font-size: 15px; }
+                    }
+                    Btn { text: "YENİ HARİTA"; clicked => { Act.reroll(); } }
+                }
+            }
+        }
+
+        actions := VerticalLayout {
+            x: 36px;
+            width: parent.width - 72px;
+            height: self.preferred-height;
+            y: parent.height - self.height - 36px;
+            spacing: 8px;
+            Btn { text: "SAVAŞA BAŞLA"; hint: "ENTER"; primary: true; min-height: 44px; clicked => { Act.start(); } }
+            if Hud.save-exists: Btn { text: "KAYITTAN DEVAM"; hint: "F9"; clicked => { Act.resume-save(); } }
+            Btn { text: "ÇIKIŞ"; clicked => { Act.quit(); } }
+        }
+    }
+
+    Caps {
+        x: 400px + 24px;
+        y: root.height - self.height - 20px;
+        text: Hud.preview-caption;
+        color: Theme.text;
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Pbattle";
+    preferred-width: 1360px;
+    preferred-height: 820px;
+    min-width: 1024px;
+    min-height: 640px;
+    background: Theme.ink;
+    default-font-family: Theme.body;
+    default-font-size: 14px;
+    property <int> screen: Hud.screen;
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Return && Hud.screen == 0 {
+                Act.start();
+                return accept;
+            }
+            return Act.key(e.text) ? accept : reject;
+        }
+
+        Image {
+            width: root.width;
+            height: root.height;
+            source: Hud.map-image;
+            image-fit: fill;
+        }
+
+        map-ta := TouchArea {
+            mouse-cursor: Hud.panning ? MouseCursor.grabbing : Hud.build-mode != 0 ? MouseCursor.crosshair : MouseCursor.default;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    keys.focus();
+                }
+                Act.pointer(
+                    e.kind == PointerEventKind.down ? 0 : e.kind == PointerEventKind.up ? 1 : e.kind == PointerEventKind.move ? 2 : 1,
+                    e.button == PointerEventButton.left ? 0 : e.button == PointerEventButton.right ? 1 : 2,
+                    self.mouse-x, self.mouse-y);
+            }
+            scroll-event(e) => {
+                Act.scroll(e.delta-y, self.mouse-x, self.mouse-y);
+                accept
+            }
+        }
+
+        if Hud.screen == 0: MenuScreen { }
+        if Hud.screen == 1: GameScreen { }
+    }
+
+    changed screen => { keys.focus(); }
+    init => { keys.focus(); }
+}

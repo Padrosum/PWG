@@ -4,19 +4,19 @@ Pbattle tek süreçli, çevrimdışı bir oyundur. Simülasyon çizimden ayrıd�
 sabit adımlarla ilerler.
 
 ```
-winit olayları ──► pbattle-app ──► pbattle-ai (her tick)
+Slint olayları ──► pbattle-app ──► pbattle-ai (her tick)
                         │
                         ├──► pbattle-core (tick, 100 ms)
-                        │        └── pbattle-map (arazi, sahiplik)
+                        │        └── pbattle-map (arazi, SeaNav deniz A*'sı)
                         │
-                        └──► pbattle-render (sahiplik + arazi dokuları)
+                        └──► pbattle-render (ekran dışı RGBA8 harita dokusu)
                                  └──► wgpu ──► Vulkan/GL
 ```
 
 ## İlkeler
 
 1. **Çekirdek çizimi bilmez.** `pbattle-core` yalnızca `pbattle-map`,
-   `serde` ve `thiserror` kullanır. Pencere, GPU, egui yoktur.
+   `serde` ve `thiserror` kullanır. Pencere, GPU, Slint yoktur.
 2. **Simülasyon deterministiktir.** Tüm rastgelelik `Pcg32` iledir; tohum
    kayda yazılır. Aynı tohum ve aynı girişler aynı durumu üretir (test:
    `deterministic_ticks`).
@@ -28,13 +28,19 @@ winit olayları ──► pbattle-app ──► pbattle-ai (her tick)
 ## Çekirdek
 
 - `owner: Vec<PlayerId>` — her karenin sahibi, `u16::MAX` tarafsız.
-- `borders: Vec<HashSet<u32>>` — oyuncu başına, sahip olunan ve sahipsiz/eşit
-  olmayan komşusu bulunan kareler. Saldırı tohumlama ve yapay zekâ teması
-  buradan okunur.
+- `borders: Vec<HashSet<u32>>` ve `shores: Vec<HashSet<u32>>` — oyuncu başına
+  kara sınırları ve kıyı kareleri. Saldırı tohumlama, yapay zekâ teması ve
+  amfibi kalkış noktaları buradan okunur.
 - `Attack` — hedef, asker, cephe `HashSet`'i ve öncelik kuyruğu. Tick başına
   bütçe harcayarak kare alır; kayıplar `attack_logic` ile hesaplanır.
-- `Unit` — şehir ve savunma noktası. İnşaat tick sayacı, ele geçirilince
+- `Unit` — şehir, savunma noktası ve liman. İnşaat tick sayacı, ele geçirilince
   devir veya yıkım.
+- `Ship` & `Shell` — taşıma gemileri (çıkarma, köprübaşı, geri çekilme), savaş
+  gemileri (devriye, hedef önleme, topçu menzili, onarım, gazilik) ve topçu
+  mermileri.
+- `SeaNav` (`pbattle-map`) — su/kara bağlı bileşenleri, kıyı uzaklığı (derinlik),
+  4×4 kaba-ince deniz A*'sı ve görüş hattı kıyı yumuşatma. `Map` üzerinde
+  `OnceLock<Arc<SeaNav>>` olarak tembel hesaplanır ve kayıtlara yazılmaz.
 
 Simülasyon 10 Hz'dir. Görünüm katmanı hız çarpanına göre birden fazla tick
 çalıştırır (1×, 2×, 3×) ve kare başına en fazla 8 tick ile sınırlar.
@@ -42,18 +48,21 @@ Simülasyon 10 Hz'dir. Görünüm katmanı hız çarpanına göre birden fazla t
 ## Çizim
 
 - Arazi `R8Uint`, sahiplik `R16Uint` dokularıdır; yalnızca değişince yüklenir.
-- Tek tam ekran üçgen çizilir. Parça gölgelendirici dünya koordinatını geri
-  hesaplar, dört komşuyu okur, sınır/kıyı/yükseklik rengini üretir.
+- Tek tam ekran üçgen, Slint ile paylaşılan `wgpu::Device` üzerinde ekran dışı
+  `Rgba8Unorm` dokusuna çizilir ve `Hud.map-image` olarak arayüzün altına konur.
+- Parça gölgelendirici dünya koordinatını geri hesaplar, dört komşuyu okur;
+  sınır, kıyı, su derinliği/göl ayrımı ve yükseklik rengini üretir.
 - Kamera merkez + kare başına piksel ile tanımlıdır; ekran→dünya dönüşümü
-  kırpma ve yakınlaştırma çapası için kullanılır.
-- Küçük harita 700 ms'de bir CPU'da üretilip egui dokusuna yazılır.
-- Yüzey sRGB seçilir; palet sRGB'den doğrusala çevrilir.
+  kırpma, gemi seçimi ve yakınlaştırma çapası için kullanılır.
+- Küçük harita 500 ms'de bir CPU'da üretilip Slint piksel tamponuna yazılır;
+  aktif gemiler küçük haritada da işaretlenir.
 
 ## Arayüz
 
-egui, winit olaylarını tüketir. Tüketilmeyen tıklamalar dünyaya gider.
-Paneller kök `Ui` üzerine sırayla eklenir (üst, sol, alt); pencereler ve
-alanlar (`Window`, `Area`) bunların üstünde çizilir.
+Slint (`crates/pbattle-app/ui/app.slint`, `theme.slint`) pencereyi, "harekât
+masası" panellerini, harita üstü etiket/yapı/gemi/mermi katmanlarını ve giriş
+olaylarını yönetir. Panel dışındaki tıklamalar ve tekerlek hareketleri
+`map-ta` üzerinden kameraya, gemi seçimine veya harita eylemlerine iletilir.
 
 ## Kayıt
 

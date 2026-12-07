@@ -131,3 +131,248 @@ fn win_at_threshold_ends_game() {
     assert_eq!(g.phase, GamePhase::Over);
     assert_eq!(r.winner, Some(0));
 }
+
+#[test]
+fn spawn_human_after_ticks_does_not_double_spawn_ai() {
+    let mut g = small_game(15);
+    // Doğma evresinde birkaç AI zaten doğsun.
+    for _ in 0..10 {
+        g.tick();
+    }
+    let ai1_tiles_before = g.player(1).unwrap().tiles;
+    assert!(ai1_tiles_before > 0);
+    let tile = (0..g.map.len() as u32)
+        .find(|&t| g.is_conquerable(t) && g.owner_at(t).is_none())
+        .unwrap();
+    g.spawn_human(tile).unwrap();
+    // Önceden doğan AI ikinci kez yerleştirilmemeli.
+    assert_eq!(g.player(1).unwrap().tiles, ai1_tiles_before);
+}
+
+/// Deniz testleri için iki adalı deterministik harita: batı adası ve doğu adası.
+fn two_islands_map() -> Map {
+    let w = 96u32;
+    let h = 64u32;
+    let mut data = vec![pbattle_map::OCEAN_BIT | 5; (w * h) as usize];
+    for y in 12..52 {
+        for x in 8..34 {
+            data[(y * w + x) as usize] = pbattle_map::LAND_BIT | 4;
+        }
+        for x in 62..88 {
+            data[(y * w + x) as usize] = pbattle_map::LAND_BIT | 4;
+        }
+    }
+    Map::from_terrain(w, h, data).unwrap()
+}
+
+#[test]
+fn port_requires_shore_and_enables_warship() {
+    let map = two_islands_map();
+    let mut g = Game::new(map, "Komutan".into(), 1, 0, Rules::default(), 101);
+    let west_inland = g.map.idx(20, 32);
+    let west_shore = g.map.idx(33, 32);
+    let strait = g.map.idx(48, 32);
+    g.spawn_human(west_inland).unwrap();
+    // Batı adasının tamamını insan oyuncuya ver.
+    for y in 12..52 {
+        for x in 8..34 {
+            g.conquer(g.map.idx(x, y), 0);
+        }
+    }
+    g.player_mut(0).unwrap().gold = 2_000_000.0;
+
+    // İç karaya liman kurulamaz.
+    assert_eq!(
+        g.build_at(0, pbattle_core::Buildable::Port, west_inland),
+        Err(pbattle_core::ActionError::NotShore)
+    );
+    // Liman yokken savaş gemisi üretilemez.
+    assert_eq!(g.build_warship(0, strait), Err(pbattle_core::ActionError::NoPort));
+
+    // Kıyıya liman kur ve tamamlanmasını bekle.
+    g.build_at(0, pbattle_core::Buildable::Port, west_shore).unwrap();
+    for _ in 0..35 {
+        g.tick();
+    }
+    assert_eq!(g.port_count(0), 1);
+
+    // Artık savaş gemisi üretilebilir.
+    let ship_id = g.build_warship(0, strait).unwrap();
+    assert_eq!(g.warship_count(0), 1);
+    assert!(g.ship(ship_id).is_some_and(|s| s.is_warship()));
+
+    // Devriye noktasını taşı.
+    let new_patrol = g.map.idx(48, 16);
+    g.move_warship(0, ship_id, new_patrol).unwrap();
+    assert_eq!(g.ship(ship_id).unwrap().patrol_center(), Some(new_patrol));
+}
+
+#[test]
+fn transport_lands_across_water_and_conquers_island() {
+    let map = two_islands_map();
+    let mut g = Game::new(map, "Komutan".into(), 0, 0, Rules::default(), 102);
+    let west_center = g.map.idx(22, 32);
+    let east_shore = g.map.idx(62, 32);
+    g.spawn_human(west_center).unwrap();
+    for y in 12..52 {
+        for x in 8..34 {
+            g.conquer(g.map.idx(x, y), 0);
+        }
+    }
+    g.player_mut(0).unwrap().troops = 80_000.0;
+    assert_eq!(g.owner_at(east_shore), None);
+
+    let ship_id = g.launch_transport(0, east_shore, 0.5).unwrap();
+    assert_eq!(g.transport_count(0), 1);
+    assert!(g.ship(ship_id).is_some_and(|s| s.is_transport()));
+
+    // Gemi denizi geçip doğu adasına çıkarma yapsın ve yayılsın.
+    for _ in 0..80 {
+        g.tick();
+    }
+    assert_eq!(g.owner_at(east_shore), Some(0));
+    let east_owned = (12..52)
+        .flat_map(|y| (62..88).map(move |x| (x, y)))
+        .filter(|&(x, y)| g.owner_at(g.map.idx(x, y)) == Some(0))
+        .count();
+    assert!(east_owned > 10, "çıkarma sonrası doğu adasında {east_owned} kare alındı");
+}
+
+#[test]
+fn transport_retreat_returns_troops() {
+    let map = two_islands_map();
+    let mut g = Game::new(map, "Komutan".into(), 0, 0, Rules::default(), 103);
+    let west_center = g.map.idx(22, 32);
+    let east_shore = g.map.idx(62, 32);
+    g.spawn_human(west_center).unwrap();
+    for y in 12..52 {
+        for x in 8..34 {
+            g.conquer(g.map.idx(x, y), 0);
+        }
+    }
+    g.player_mut(0).unwrap().troops = 60_000.0;
+    let ship_id = g.launch_transport(0, east_shore, 0.5).unwrap();
+    assert!((g.player(0).unwrap().troops - 30_000.0).abs() < 1.0);
+
+    for _ in 0..8 {
+        g.tick();
+    }
+    g.retreat_ship(0, ship_id).unwrap();
+    assert!(g.ship(ship_id).unwrap().is_retreating());
+
+    let troops_before_return = g.player(0).unwrap().troops;
+    for _ in 0..40 {
+        g.tick();
+    }
+    assert_eq!(g.transport_count(0), 0);
+    assert_eq!(g.owner_at(east_shore), None);
+    assert!(
+        g.player(0).unwrap().troops > troops_before_return + 25_000.0,
+        "geri çekilen askerler iade edilmeli"
+    );
+}
+
+#[test]
+fn warship_sinks_enemy_transport_and_gains_veterancy() {
+    let map = two_islands_map();
+    let rules = Rules {
+        spawn_immunity_seconds: 0,
+        ..Rules::default()
+    };
+    let mut g = Game::new(map, "Komutan".into(), 1, 0, rules, 104);
+    let west_shore = g.map.idx(33, 32);
+    let east_shore = g.map.idx(62, 32);
+    let strait = g.map.idx(48, 32);
+
+    g.spawn_human(g.map.idx(20, 32)).unwrap();
+    // Batı adası oyuncu 0, doğu adası oyuncu 1.
+    for y in 12..52 {
+        for x in 8..34 {
+            g.conquer(g.map.idx(x, y), 0);
+        }
+        for x in 62..88 {
+            g.conquer(g.map.idx(x, y), 1);
+        }
+    }
+    g.player_mut(0).unwrap().gold = 2_000_000.0;
+    g.player_mut(1).unwrap().troops = 80_000.0;
+    g.player_mut(0).unwrap().immunity_until = 0;
+    g.player_mut(1).unwrap().immunity_until = 0;
+
+    g.build_at(0, pbattle_core::Buildable::Port, west_shore).unwrap();
+    for _ in 0..35 {
+        g.tick();
+    }
+    let ws_id = g.build_warship(0, strait).unwrap();
+    let base_hp = g.ship(ws_id).unwrap().max_hp;
+    // Savaş gemisi boğazda yerini alsın.
+    for _ in 0..20 {
+        g.tick();
+    }
+    let gold_before = g.player(0).unwrap().gold;
+
+    // Düşman taşıma gemisi boğazı geçmeye çalışsın.
+    let tr_id = g.launch_transport(1, west_shore, 0.4).unwrap();
+    assert!(g.ship(tr_id).is_some());
+
+    for _ in 0..80 {
+        g.tick();
+    }
+    assert!(g.ship(tr_id).is_none(), "düşman taşıma gemisi batırılmalı");
+    let ws = g.ship(ws_id).expect("savaş gemisi hayatta kalmalı");
+    assert_eq!(ws.kills(), 1);
+    assert_eq!(ws.veterancy(), 1);
+    assert!(ws.max_hp > base_hp, "gazilik can üst sınırını artırmalı");
+    assert!(g.player(0).unwrap().gold > gold_before + 20_000.0);
+    // Düşman batı adasına çıkamamış olmalı.
+    assert_eq!(g.owner_at(west_shore), Some(0));
+    assert_eq!(g.owner_at(east_shore), Some(1));
+}
+
+#[test]
+fn naval_simulation_is_deterministic() {
+    let run_naval = || {
+        let map = two_islands_map();
+        let rules = Rules {
+            spawn_immunity_seconds: 0,
+            ..Rules::default()
+        };
+        let mut g = Game::new(map, "Komutan".into(), 1, 0, rules, 202);
+        let west_shore = g.map.idx(33, 32);
+        let strait = g.map.idx(48, 32);
+        g.spawn_human(g.map.idx(20, 32)).unwrap();
+        for y in 12..52 {
+            for x in 8..34 {
+                g.conquer(g.map.idx(x, y), 0);
+            }
+            for x in 62..88 {
+                g.conquer(g.map.idx(x, y), 1);
+            }
+        }
+        g.player_mut(0).unwrap().gold = 2_000_000.0;
+        g.player_mut(1).unwrap().troops = 80_000.0;
+        g.player_mut(0).unwrap().immunity_until = 0;
+        g.player_mut(1).unwrap().immunity_until = 0;
+        g.build_at(0, pbattle_core::Buildable::Port, west_shore).unwrap();
+        for _ in 0..35 {
+            g.tick();
+        }
+        g.build_warship(0, strait).unwrap();
+        g.launch_transport(1, west_shore, 0.35).unwrap();
+        for _ in 0..60 {
+            g.tick();
+        }
+        g
+    };
+    let a = run_naval();
+    let b = run_naval();
+    assert_eq!(a.owner_list(), b.owner_list());
+    assert_eq!(a.ships().len(), b.ships().len());
+    for (sa, sb) in a.ships().iter().zip(b.ships()) {
+        assert_eq!(sa.id, sb.id);
+        assert_eq!(sa.x.to_bits(), sb.x.to_bits());
+        assert_eq!(sa.y.to_bits(), sb.y.to_bits());
+        assert_eq!(sa.hp.to_bits(), sb.hp.to_bits());
+        assert_eq!(sa.kills(), sb.kills());
+    }
+}

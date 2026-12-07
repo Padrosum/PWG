@@ -4,8 +4,12 @@
 //! okyanus, düşük 5 bit yükseklik (0-31). 31 geçilmez kayadır. Böylece
 //! ileride OpenFront harita paketleri doğrudan okunabilir.
 
-use std::collections::HashMap;
+use std::collections::VecDeque;
 use std::path::Path;
+use std::sync::{Arc, OnceLock};
+
+mod naval;
+pub use naval::{MIN_NAVIGABLE_WATER, SeaNav};
 
 pub const LAND_BIT: u8 = 0x80;
 pub const SHORE_BIT: u8 = 0x40;
@@ -45,6 +49,8 @@ pub struct Map {
     land: u32,
     shore: u32,
     impassable: u32,
+    #[serde(skip)]
+    nav: OnceLock<Arc<SeaNav>>,
 }
 
 impl Map {
@@ -61,6 +67,7 @@ impl Map {
             land: 0,
             shore: 0,
             impassable: 0,
+            nav: OnceLock::new(),
         })
     }
 
@@ -98,6 +105,10 @@ impl Map {
 
     pub fn y(&self, idx: u32) -> u32 {
         idx / self.width
+    }
+
+    pub fn sea_nav(&self) -> &SeaNav {
+        self.nav.get_or_init(|| Arc::new(SeaNav::build(self)))
     }
 
     pub fn raw(&self, idx: u32) -> u8 {
@@ -185,6 +196,7 @@ impl Map {
             land: 0,
             shore: 0,
             impassable: 0,
+            nav: OnceLock::new(),
         };
         map.recount();
         map.mark_shores();
@@ -233,7 +245,6 @@ impl Map {
         let hf = height as f32;
         let cx = wf * 0.5;
         let cy = hf * 0.5;
-        let max_r = (wf.min(hf)) * 0.5;
 
         let warp = Noise::new(seed ^ 0x9e37_79b9);
         let base = Noise::new(seed);
@@ -245,11 +256,12 @@ impl Map {
                 let fx = x as f32;
                 let fy = y as f32;
                 // Kıyıyı düzensizleştiren düşük frekanslı sapma.
-                let dx = (fx - cx) / max_r;
-                let dy = (fy - cy) / max_r;
-                let warp_n = warp.fbm(fx * 0.012, fy * 0.012, 3);
-                let r = (dx * dx + dy * dy).sqrt() / (1.0 + 0.32 * warp_n);
-                let falloff = smoothstep(1.0, 0.55, r);
+                // Kıta haritanın en-boy oranına yayılan, kıyısı bükülmüş bir elipstir.
+                let dx = (fx - cx) / (wf * 0.5);
+                let dy = (fy - cy) / (hf * 0.5);
+                let warp_n = warp.fbm(fx * 0.006, fy * 0.006, 4) - 0.5;
+                let r = (dx * dx + dy * dy).sqrt() * (1.0 - 0.9 * warp_n);
+                let falloff = smoothstep(1.0, 0.45, r);
                 let continental = base.fbm(fx * 0.008, fy * 0.008, 5);
                 let grain = detail.fbm(fx * 0.06, fy * 0.06, 3);
                 heights[i] = (0.62 * continental + 0.38 * grain) * falloff;
@@ -289,9 +301,125 @@ impl Map {
             }
         }
 
+        map.prune_tiny_islands();
+        map.mark_ocean_and_depth();
         map.recount();
         map.mark_shores();
         Ok(map)
+    }
+
+    /// Çok küçük adacıkları temizler; anakara ve oynanabilir büyüklükteki adaları
+    /// deniz taşımacılığı için korur.
+    fn prune_tiny_islands(&mut self) {
+        let mut comp = vec![u32::MAX; self.terrain.len()];
+        let mut sizes = Vec::new();
+        let mut stack = Vec::new();
+        let mut buf = [0u32; 4];
+        for start in 0..self.terrain.len() as u32 {
+            if !self.is_land(start) || comp[start as usize] != u32::MAX {
+                continue;
+            }
+            let id = sizes.len() as u32;
+            let mut size = 0u32;
+            comp[start as usize] = id;
+            stack.push(start);
+            while let Some(i) = stack.pop() {
+                size += 1;
+                let n = self.neighbors4(i, &mut buf);
+                for &nb in &buf[..n] {
+                    if self.is_land(nb) && comp[nb as usize] == u32::MAX {
+                        comp[nb as usize] = id;
+                        stack.push(nb);
+                    }
+                }
+            }
+            sizes.push(size);
+        }
+        let Some(largest) = (0..sizes.len()).max_by_key(|&i| sizes[i]) else {
+            return;
+        };
+        let min_island = ((self.width * self.height) / 350).clamp(150, 2500);
+        for (t, &c) in self.terrain.iter_mut().zip(&comp) {
+            if c != u32::MAX && c as usize != largest && sizes[c as usize] < min_island {
+                *t = OCEAN_BIT;
+            }
+        }
+    }
+
+    /// Büyük su kütlelerini okyanus (`OCEAN_BIT`) olarak işaretler ve su karelerinin
+    /// düşük 5 bitine kıyı uzaklığını (derinlik) yazar.
+    fn mark_ocean_and_depth(&mut self) {
+        let len = self.terrain.len();
+        let mut comp = vec![u32::MAX; len];
+        let mut is_ocean = Vec::new();
+        let mut stack = Vec::new();
+        let mut buf = [0u32; 4];
+
+        for start in 0..len as u32 {
+            if self.is_land(start) || comp[start as usize] != u32::MAX {
+                continue;
+            }
+            let id = is_ocean.len() as u32;
+            let mut size = 0u32;
+            let mut touches_edge = false;
+            comp[start as usize] = id;
+            stack.push(start);
+            while let Some(i) = stack.pop() {
+                size += 1;
+                let x = self.x(i);
+                let y = self.y(i);
+                if x == 0 || y == 0 || x + 1 == self.width || y + 1 == self.height {
+                    touches_edge = true;
+                }
+                let n = self.neighbors4(i, &mut buf);
+                for &nb in &buf[..n] {
+                    if self.is_water(nb) && comp[nb as usize] == u32::MAX {
+                        comp[nb as usize] = id;
+                        stack.push(nb);
+                    }
+                }
+            }
+            is_ocean.push(touches_edge || size >= 200);
+        }
+
+        // Kıyıdan suya çok kaynaklı BFS derinlik hesabı (1..=31).
+        let mut dist = vec![u8::MAX; len];
+        let mut queue = VecDeque::new();
+        for i in 0..len as u32 {
+            if self.is_land(i) {
+                dist[i as usize] = 0;
+                let n = self.neighbors4(i, &mut buf);
+                if buf[..n].iter().any(|&nb| self.is_water(nb)) {
+                    queue.push_back(i);
+                }
+            }
+        }
+        while let Some(i) = queue.pop_front() {
+            let d = dist[i as usize];
+            if d >= 31 {
+                continue;
+            }
+            let nd = d + 1;
+            let n = self.neighbors4(i, &mut buf);
+            for &nb in &buf[..n] {
+                if self.is_water(nb) && dist[nb as usize] > nd {
+                    dist[nb as usize] = nd;
+                    queue.push_back(nb);
+                }
+            }
+        }
+
+        for (i, t) in self.terrain.iter_mut().enumerate() {
+            if *t & LAND_BIT == 0 {
+                let ocean_flag = if comp[i] != u32::MAX && is_ocean[comp[i] as usize] {
+                    OCEAN_BIT
+                } else {
+                    0
+                };
+                let depth = dist[i].min(31);
+                *t = ocean_flag | depth;
+            }
+        }
     }
 
     /// OpenFront harita klasörünü (`manifest.json` + `map.bin`) okur.
@@ -313,10 +441,6 @@ impl Map {
         Self::from_terrain(width, height, data)
     }
 
-    pub fn write_bin(&self, path: &Path, width: u32, height: u32) -> std::io::Result<()> {
-        let _ = (width, height);
-        std::fs::write(path, &self.terrain)
-    }
 }
 
 fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
@@ -395,69 +519,6 @@ impl Noise {
         }
         total / norm
     }
-}
-
-/// OpenFront'ta kıyı yakınında deniz taşıtı rotası için kullanılan yardımcı:
-/// kara parçasının denize en yakın noktasına uzaklık haritası (BFS).
-pub fn distance_to_water(map: &Map) -> Vec<u32> {
-    let mut dist = vec![u32::MAX; map.len()];
-    let mut queue = std::collections::VecDeque::new();
-    let mut buf = [0u32; 4];
-    for i in 0..map.len() as u32 {
-        if map.is_water(i) {
-            dist[i as usize] = 0;
-            queue.push_back(i);
-        }
-    }
-    while let Some(i) = queue.pop_front() {
-        let d = dist[i as usize] + 1;
-        let n = map.neighbors4(i, &mut buf);
-        for &nb in &buf[..n] {
-            let slot = &mut dist[nb as usize];
-            if *slot > d {
-                *slot = d;
-                queue.push_back(nb);
-            }
-        }
-    }
-    dist
-}
-
-/// Ada/parça kimlikleri; botların kıtaları ayırması için.
-pub fn land_components(map: &Map) -> (Vec<u32>, u32) {
-    let mut comp = vec![u32::MAX; map.len()];
-    let mut next = 0;
-    let mut buf = [0u32; 4];
-    let mut stack = Vec::new();
-    for start in 0..map.len() as u32 {
-        if !map.is_land(start) || map.is_impassable(start) || comp[start as usize] != u32::MAX {
-            continue;
-        }
-        comp[start as usize] = next;
-        stack.push(start);
-        while let Some(i) = stack.pop() {
-            let n = map.neighbors4(i, &mut buf);
-            for &nb in &buf[..n] {
-                if map.is_land(nb) && !map.is_impassable(nb) && comp[nb as usize] == u32::MAX {
-                    comp[nb as usize] = next;
-                    stack.push(nb);
-                }
-            }
-        }
-        next += 1;
-    }
-    (comp, next)
-}
-
-pub fn component_sizes(comp: &[u32], count: u32) -> HashMap<u32, u32> {
-    let mut sizes = HashMap::new();
-    for &c in comp {
-        if c != u32::MAX {
-            *sizes.entry(c).or_insert(0) += 1;
-        }
-    }
-    debug_assert!(sizes.len() <= count as usize);
-    sizes
 }
 
 #[cfg(test)]

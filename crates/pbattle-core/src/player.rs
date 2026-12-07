@@ -26,11 +26,9 @@ pub struct Player {
     pub spawned: bool,
     pub spawn_tile: Option<u32>,
     pub immunity_until: u64,
-    pub units: Vec<u32>,
-    pub last_attack_tick: u64,
     pub built_cities: u32,
     pub built_defense_posts: u32,
-    pub kills: u32,
+    pub built_ports: u32,
 }
 
 impl Player {
@@ -47,11 +45,9 @@ impl Player {
             spawned: false,
             spawn_tile: None,
             immunity_until: 0,
-            units: Vec::new(),
-            last_attack_tick: 0,
             built_cities: 0,
             built_defense_posts: 0,
-            kills: 0,
+            built_ports: 0,
         }
     }
 
