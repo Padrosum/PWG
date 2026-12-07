@@ -1,0 +1,10 @@
+[package]
+name = "pbattle-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pbattle-map.workspace = true
+serde.workspace = true
+thiserror.workspace = true

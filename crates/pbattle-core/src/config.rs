@@ -1,0 +1,119 @@
+//! Kural sabitleri. Değerler OpenFront motorunun `Config`/`EngineConfig`
+//! dosyalarından uyarlanmıştır; ayrıntı ve gerekçe `docs/MECHANICS.md`.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Difficulty {
+    Easy,
+    Normal,
+    Hard,
+}
+
+impl Difficulty {
+    /// Yapay zekâ ordusunun üst sınırına çarpan.
+    pub fn nation_troop_scale(self) -> f64 {
+        match self {
+            Self::Easy => 0.5,
+            Self::Normal => 0.75,
+            Self::Hard => 1.0,
+        }
+    }
+
+    pub fn nation_start_troops(self) -> f64 {
+        match self {
+            Self::Easy => 12_500.0,
+            Self::Normal => 18_750.0,
+            Self::Hard => 25_000.0,
+        }
+    }
+
+    pub fn nation_growth_scale(self) -> f64 {
+        match self {
+            Self::Easy => 0.9,
+            Self::Normal => 0.95,
+            Self::Hard => 1.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct Rules {
+    /// Bir saniyedeki simülasyon adımı (10 Hz).
+    pub tick_hz: u32,
+    /// Oyuncunun doğma süresi (saniye).
+    pub spawn_seconds: u32,
+    /// Doğduktan sonra dokunulmazlık (saniye).
+    pub spawn_immunity_seconds: u32,
+    /// Kazanmak için gereken kara oranı.
+    pub win_land_ratio: f64,
+    /// Elle saldırıda ordunun gönderilen oranı.
+    pub human_attack_ratio: f64,
+    /// Bot saldırısında gönderilen oran.
+    pub bot_attack_ratio: f64,
+    pub starting_troops: f64,
+    pub human_gold_per_tick: f64,
+    pub bot_gold_per_tick: f64,
+    pub max_gold: f64,
+    pub city_troop_cap: f64,
+    pub max_cities: u32,
+    pub max_defense_posts: u32,
+    pub defense_post_range: u32,
+    pub defense_post_defense_bonus: f64,
+    pub defense_post_speed_bonus: f64,
+    pub structure_min_dist: u32,
+    pub city_build_ticks: u32,
+    pub defense_post_build_ticks: u32,
+    pub instant_conquest_tiles: u32,
+    pub difficulty: Difficulty,
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        Self {
+            tick_hz: 10,
+            spawn_seconds: 20,
+            spawn_immunity_seconds: 10,
+            win_land_ratio: 0.80,
+            human_attack_ratio: 0.20,
+            bot_attack_ratio: 0.05,
+            starting_troops: 25_000.0,
+            human_gold_per_tick: 100.0,
+            bot_gold_per_tick: 50.0,
+            max_gold: 100_000_000.0,
+            city_troop_cap: 250_000.0,
+            max_cities: 15,
+            max_defense_posts: 10,
+            defense_post_range: 30,
+            defense_post_defense_bonus: 5.0,
+            defense_post_speed_bonus: 3.0,
+            structure_min_dist: 15,
+            city_build_ticks: 20,
+            defense_post_build_ticks: 50,
+            instant_conquest_tiles: 100,
+            difficulty: Difficulty::Normal,
+        }
+    }
+}
+
+impl Rules {
+    pub fn ms_per_tick(&self) -> u64 {
+        1000 / self.tick_hz.max(1) as u64
+    }
+
+    pub fn spawn_ticks(&self) -> u64 {
+        self.spawn_seconds as u64 * self.tick_hz as u64
+    }
+
+    pub fn spawn_immunity_ticks(&self) -> u64 {
+        self.spawn_immunity_seconds as u64 * self.tick_hz as u64
+    }
+
+    /// Bölge sayısına göre ordu üst sınırı (şehir bonusu ayrıca eklenir).
+    pub fn troop_cap(&self, tiles: u32, kind: crate::PlayerKind) -> f64 {
+        let base = 2.0 * ((tiles as f64).powf(0.6) * 1000.0 + 50_000.0);
+        match kind {
+            crate::PlayerKind::Bot => base / 3.0,
+            crate::PlayerKind::Nation => base * self.difficulty.nation_troop_scale(),
+            crate::PlayerKind::Human => base,
+        }
+    }
+}

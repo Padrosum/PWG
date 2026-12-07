@@ -1,0 +1,27 @@
+[package]
+name = "pbattle-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "pbattle"
+path = "src/main.rs"
+
+[dependencies]
+pbattle-core.workspace = true
+pbattle-map.workspace = true
+pbattle-ai.workspace = true
+pbattle-render.workspace = true
+anyhow.workspace = true
+egui = { workspace = true, features = ["default_fonts"] }
+egui-wgpu.workspace = true
+egui-winit.workspace = true
+glam.workspace = true
+log.workspace = true
+env_logger.workspace = true
+pollster.workspace = true
+serde.workspace = true
+ron.workspace = true
+wgpu.workspace = true
+winit.workspace = true

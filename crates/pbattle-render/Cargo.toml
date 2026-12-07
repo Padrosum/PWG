@@ -1,0 +1,15 @@
+[package]
+name = "pbattle-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pbattle-core.workspace = true
+pbattle-map.workspace = true
+bytemuck.workspace = true
+anyhow.workspace = true
+glam.workspace = true
+wgpu.workspace = true
+log.workspace = true
+winit.workspace = true

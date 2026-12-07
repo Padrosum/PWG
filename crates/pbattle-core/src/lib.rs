@@ -1,0 +1,22 @@
+//! Deterministik oyun çekirdeği: arazi sahipliği, ordular, saldırılar, binalar.
+//!
+//! Tasarım OpenFront motorunun kurallarını (bkz. `docs/MECHANICS.md`) yerel,
+//! tek oyunculu bir oyuna uyarlar. Simülasyon 100 ms'lik sabit adımlarla ve
+//! tohumlanmış PRNG ile ilerler; çizim kodu buraya girmez.
+
+mod attack;
+mod config;
+mod game;
+mod player;
+mod rng;
+mod unit;
+
+pub use attack::Attack;
+pub use config::{Difficulty, Rules};
+pub use game::{ActionError, Game, GamePhase, GameStats, PlayerView, TickReport, new_game};
+pub use player::{Player, PlayerKind};
+pub use rng::Pcg32;
+pub use unit::{Buildable, Unit, UnitKind};
+
+pub type PlayerId = u16;
+pub const NO_PLAYER: PlayerId = u16::MAX;

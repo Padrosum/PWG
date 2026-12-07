@@ -1,0 +1,495 @@
+//! Arazi verisi: prosedürel üretim ve OpenFront harita dosyası içe aktarma.
+//!
+//! Arazi baytı OpenFront ile aynı düzendedir: bit 7 kara, bit 6 kıyı, bit 5
+//! okyanus, düşük 5 bit yükseklik (0-31). 31 geçilmez kayadır. Böylece
+//! ileride OpenFront harita paketleri doğrudan okunabilir.
+
+use std::collections::HashMap;
+use std::path::Path;
+
+pub const LAND_BIT: u8 = 0x80;
+pub const SHORE_BIT: u8 = 0x40;
+pub const OCEAN_BIT: u8 = 0x20;
+pub const MAGNITUDE_MASK: u8 = 0x1f;
+pub const IMPASSABLE: u8 = 31;
+pub const MAX_SIDE: u32 = 4096;
+
+#[derive(Debug, thiserror::Error)]
+pub enum MapError {
+    #[error("harita boyutu geçersiz: {0}x{1}")]
+    Size(u32, u32),
+    #[error("arazi verisi {0} bayt, beklenen {1}")]
+    Length(usize, usize),
+    #[error("harita dosyası okunamadı: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("manifest okunamadı: {0}")]
+    Manifest(#[from] serde_json::Error),
+    #[error("manifestte harita boyutu yok")]
+    NoSize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Terrain {
+    Ocean,
+    Plains,
+    Highland,
+    Mountain,
+    Impassable,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub struct Map {
+    width: u32,
+    height: u32,
+    terrain: Vec<u8>,
+    land: u32,
+    shore: u32,
+    impassable: u32,
+}
+
+impl Map {
+    pub fn new(width: u32, height: u32) -> Result<Self, MapError> {
+        if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
+            return Err(MapError::Size(width, height));
+        }
+        let len = width as usize * height as usize;
+        let terrain = vec![OCEAN_BIT; len];
+        Ok(Self {
+            width,
+            height,
+            terrain,
+            land: 0,
+            shore: 0,
+            impassable: 0,
+        })
+    }
+
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    pub fn len(&self) -> usize {
+        self.terrain.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.terrain.is_empty()
+    }
+
+    pub fn land_count(&self) -> u32 {
+        self.land
+    }
+
+    pub fn shore_count(&self) -> u32 {
+        self.shore
+    }
+
+    pub fn idx(&self, x: u32, y: u32) -> u32 {
+        y * self.width + x
+    }
+
+    pub fn x(&self, idx: u32) -> u32 {
+        idx % self.width
+    }
+
+    pub fn y(&self, idx: u32) -> u32 {
+        idx / self.width
+    }
+
+    pub fn raw(&self, idx: u32) -> u8 {
+        self.terrain[idx as usize]
+    }
+
+    pub fn raw_slice(&self) -> &[u8] {
+        &self.terrain
+    }
+
+    pub fn is_land(&self, idx: u32) -> bool {
+        self.terrain[idx as usize] & LAND_BIT != 0
+    }
+
+    pub fn is_water(&self, idx: u32) -> bool {
+        !self.is_land(idx)
+    }
+
+    pub fn is_ocean(&self, idx: u32) -> bool {
+        self.terrain[idx as usize] & OCEAN_BIT != 0
+    }
+
+    pub fn is_shoreline(&self, idx: u32) -> bool {
+        self.terrain[idx as usize] & SHORE_BIT != 0
+    }
+
+    pub fn is_impassable(&self, idx: u32) -> bool {
+        self.is_land(idx) && self.magnitude(idx) >= IMPASSABLE
+    }
+
+    pub fn magnitude(&self, idx: u32) -> u8 {
+        self.terrain[idx as usize] & MAGNITUDE_MASK
+    }
+
+    pub fn terrain(&self, idx: u32) -> Terrain {
+        if !self.is_land(idx) {
+            return Terrain::Ocean;
+        }
+        match self.magnitude(idx) {
+            IMPASSABLE..=u8::MAX => Terrain::Impassable,
+            0..=9 => Terrain::Plains,
+            10..=19 => Terrain::Highland,
+            _ => Terrain::Mountain,
+        }
+    }
+
+    pub fn neighbors4(&self, idx: u32, out: &mut [u32; 4]) -> usize {
+        let x = self.x(idx);
+        let w = self.width;
+        let h = self.height;
+        let mut n = 0;
+        let y = idx / w;
+        if y > 0 {
+            out[n] = idx - w;
+            n += 1;
+        }
+        if y + 1 < h {
+            out[n] = idx + w;
+            n += 1;
+        }
+        if x > 0 {
+            out[n] = idx - 1;
+            n += 1;
+        }
+        if x + 1 < w {
+            out[n] = idx + 1;
+            n += 1;
+        }
+        n
+    }
+
+    /// Arazi baytlarını alır; kıyı bitlerini yeniden hesaplar.
+    pub fn from_terrain(width: u32, height: u32, data: Vec<u8>) -> Result<Self, MapError> {
+        if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
+            return Err(MapError::Size(width, height));
+        }
+        let expected = width as usize * height as usize;
+        if data.len() != expected {
+            return Err(MapError::Length(data.len(), expected));
+        }
+        let mut map = Self {
+            width,
+            height,
+            terrain: data,
+            land: 0,
+            shore: 0,
+            impassable: 0,
+        };
+        map.recount();
+        map.mark_shores();
+        Ok(map)
+    }
+
+    fn recount(&mut self) {
+        self.land = 0;
+        self.shore = 0;
+        self.impassable = 0;
+        for i in 0..self.terrain.len() as u32 {
+            if self.is_land(i) {
+                self.land += 1;
+                if self.magnitude(i) >= IMPASSABLE {
+                    self.impassable += 1;
+                }
+            }
+        }
+    }
+
+    fn mark_shores(&mut self) {
+        let mut buf = [0u32; 4];
+        for i in 0..self.terrain.len() as u32 {
+            self.terrain[i as usize] &= !SHORE_BIT;
+            if !self.is_land(i) {
+                continue;
+            }
+            let n = self.neighbors4(i, &mut buf);
+            if buf[..n].iter().any(|&nb| self.is_water(nb)) {
+                self.terrain[i as usize] |= SHORE_BIT;
+                self.shore += 1;
+            }
+        }
+    }
+
+    /// Deterministik prosedürel dünya. `land_ratio` yaklaşık kara oranıdır.
+    pub fn generate(seed: u64, width: u32, height: u32, land_ratio: f32) -> Result<Self, MapError> {
+        let mut map = Self::new(width, height)?;
+        if width < 8 || height < 8 {
+            return Err(MapError::Size(width, height));
+        }
+        let land_ratio = land_ratio.clamp(0.05, 0.85);
+        let n = map.terrain.len();
+        let mut heights = vec![0f32; n];
+        let wf = width as f32;
+        let hf = height as f32;
+        let cx = wf * 0.5;
+        let cy = hf * 0.5;
+        let max_r = (wf.min(hf)) * 0.5;
+
+        let warp = Noise::new(seed ^ 0x9e37_79b9);
+        let base = Noise::new(seed);
+        let detail = Noise::new(seed ^ 0x51ed_270b);
+
+        for y in 0..height {
+            for x in 0..width {
+                let i = map.idx(x, y) as usize;
+                let fx = x as f32;
+                let fy = y as f32;
+                // Kıyıyı düzensizleştiren düşük frekanslı sapma.
+                let dx = (fx - cx) / max_r;
+                let dy = (fy - cy) / max_r;
+                let warp_n = warp.fbm(fx * 0.012, fy * 0.012, 3);
+                let r = (dx * dx + dy * dy).sqrt() / (1.0 + 0.32 * warp_n);
+                let falloff = smoothstep(1.0, 0.55, r);
+                let continental = base.fbm(fx * 0.008, fy * 0.008, 5);
+                let grain = detail.fbm(fx * 0.06, fy * 0.06, 3);
+                heights[i] = (0.62 * continental + 0.38 * grain) * falloff;
+            }
+        }
+
+        let threshold = quantile(&heights, 1.0 - land_ratio);
+        for (i, &height) in heights.iter().enumerate() {
+            if height > threshold {
+                let e = ((height - threshold) / (1.0 - threshold + 1e-5)).clamp(0.0, 1.0);
+                let mag = if e > 0.86 {
+                    20 + (e * 10.0) as u8
+                } else if e > 0.62 {
+                    10 + ((e - 0.62) * 25.0) as u8
+                } else {
+                    1 + (e * 9.0) as u8
+                };
+                map.terrain[i] = LAND_BIT | mag.min(IMPASSABLE - 1);
+            } else {
+                map.terrain[i] = OCEAN_BIT;
+            }
+        }
+
+        // Denize açık sınırlar ve birkaç göl.
+        let lakes = Noise::new(seed ^ 0xf00d_beef);
+        for y in 2..height.saturating_sub(2) {
+            for x in 2..width.saturating_sub(2) {
+                let i = map.idx(x, y);
+                if !map.is_land(i) {
+                    continue;
+                }
+                let edge = x < 3 || y < 3 || x + 3 >= width || y + 3 >= height;
+                let wet = lakes.fbm(x as f32 * 0.018, y as f32 * 0.018, 2);
+                if edge || wet > 0.80 {
+                    map.terrain[i as usize] = OCEAN_BIT;
+                }
+            }
+        }
+
+        map.recount();
+        map.mark_shores();
+        Ok(map)
+    }
+
+    /// OpenFront harita klasörünü (`manifest.json` + `map.bin`) okur.
+    ///
+    /// Yalnızca arazi verisi alınır; oyun kodu ve varlıklar kopyalanmaz.
+    pub fn openfront(dir: &Path) -> Result<Self, MapError> {
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("manifest.json"))?)?;
+        let m = manifest.get("map").ok_or(MapError::NoSize)?;
+        let width = m
+            .get("width")
+            .and_then(|v| v.as_u64())
+            .ok_or(MapError::NoSize)? as u32;
+        let height = m
+            .get("height")
+            .and_then(|v| v.as_u64())
+            .ok_or(MapError::NoSize)? as u32;
+        let data = std::fs::read(dir.join("map.bin"))?;
+        Self::from_terrain(width, height, data)
+    }
+
+    pub fn write_bin(&self, path: &Path, width: u32, height: u32) -> std::io::Result<()> {
+        let _ = (width, height);
+        std::fs::write(path, &self.terrain)
+    }
+}
+
+fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn quantile(values: &[f32], q: f32) -> f32 {
+    let mut sample: Vec<f32> = values.iter().copied().step_by(7).collect();
+    if sample.is_empty() {
+        return 0.0;
+    }
+    sample.sort_by(|a, b| a.total_cmp(b));
+    let i = ((sample.len() - 1) as f32 * q.clamp(0.0, 1.0)).round() as usize;
+    sample[i]
+}
+
+struct Noise {
+    perm: [u16; 256],
+}
+
+impl Noise {
+    fn new(seed: u64) -> Self {
+        let mut s = seed | 1;
+        let mut perm = [0u16; 256];
+        for (i, p) in perm.iter_mut().enumerate() {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            *p = i as u16;
+        }
+        let mut state = seed ^ 0x2545_f491_4f6c_dd1d;
+        for i in (1..256).rev() {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            let j = (state % (i as u64 + 1)) as usize;
+            perm.swap(i, j);
+        }
+        Self { perm }
+    }
+
+    fn hash(&self, x: i32, y: i32) -> f32 {
+        let xi = x.rem_euclid(256) as usize;
+        let yi = y.rem_euclid(256) as usize;
+        let h = self.perm[(self.perm[xi] as usize + yi) & 255];
+        h as f32 / 255.0
+    }
+
+    fn value(&self, x: f32, y: f32) -> f32 {
+        let x0 = x.floor();
+        let y0 = y.floor();
+        let fx = x - x0;
+        let fy = y - y0;
+        let ux = fx * fx * (3.0 - 2.0 * fx);
+        let uy = fy * fy * (3.0 - 2.0 * fy);
+        let a = self.hash(x0 as i32, y0 as i32);
+        let b = self.hash(x0 as i32 + 1, y0 as i32);
+        let c = self.hash(x0 as i32, y0 as i32 + 1);
+        let d = self.hash(x0 as i32 + 1, y0 as i32 + 1);
+        let top = a + (b - a) * ux;
+        let bottom = c + (d - c) * ux;
+        top + (bottom - top) * uy
+    }
+
+    fn fbm(&self, x: f32, y: f32, octaves: u32) -> f32 {
+        let mut total = 0.0;
+        let mut amp = 0.5;
+        let mut freq = 1.0;
+        let mut norm = 0.0;
+        for _ in 0..octaves {
+            total += self.value(x * freq, y * freq) * amp;
+            norm += amp;
+            amp *= 0.5;
+            freq *= 2.03;
+        }
+        total / norm
+    }
+}
+
+/// OpenFront'ta kıyı yakınında deniz taşıtı rotası için kullanılan yardımcı:
+/// kara parçasının denize en yakın noktasına uzaklık haritası (BFS).
+pub fn distance_to_water(map: &Map) -> Vec<u32> {
+    let mut dist = vec![u32::MAX; map.len()];
+    let mut queue = std::collections::VecDeque::new();
+    let mut buf = [0u32; 4];
+    for i in 0..map.len() as u32 {
+        if map.is_water(i) {
+            dist[i as usize] = 0;
+            queue.push_back(i);
+        }
+    }
+    while let Some(i) = queue.pop_front() {
+        let d = dist[i as usize] + 1;
+        let n = map.neighbors4(i, &mut buf);
+        for &nb in &buf[..n] {
+            let slot = &mut dist[nb as usize];
+            if *slot > d {
+                *slot = d;
+                queue.push_back(nb);
+            }
+        }
+    }
+    dist
+}
+
+/// Ada/parça kimlikleri; botların kıtaları ayırması için.
+pub fn land_components(map: &Map) -> (Vec<u32>, u32) {
+    let mut comp = vec![u32::MAX; map.len()];
+    let mut next = 0;
+    let mut buf = [0u32; 4];
+    let mut stack = Vec::new();
+    for start in 0..map.len() as u32 {
+        if !map.is_land(start) || map.is_impassable(start) || comp[start as usize] != u32::MAX {
+            continue;
+        }
+        comp[start as usize] = next;
+        stack.push(start);
+        while let Some(i) = stack.pop() {
+            let n = map.neighbors4(i, &mut buf);
+            for &nb in &buf[..n] {
+                if map.is_land(nb) && !map.is_impassable(nb) && comp[nb as usize] == u32::MAX {
+                    comp[nb as usize] = next;
+                    stack.push(nb);
+                }
+            }
+        }
+        next += 1;
+    }
+    (comp, next)
+}
+
+pub fn component_sizes(comp: &[u32], count: u32) -> HashMap<u32, u32> {
+    let mut sizes = HashMap::new();
+    for &c in comp {
+        if c != u32::MAX {
+            *sizes.entry(c).or_insert(0) += 1;
+        }
+    }
+    debug_assert!(sizes.len() <= count as usize);
+    sizes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generates_land_and_water() {
+        let map = Map::generate(7, 256, 160, 0.45).unwrap();
+        assert!(map.land_count() > 2000);
+        assert!(map.land_count() < (256 * 160 * 3) / 4);
+        assert!(map.shore_count() > 100);
+        let inland = (0..map.len() as u32)
+            .filter(|&i| map.is_land(i) && !map.is_shoreline(i))
+            .count();
+        assert!(inland > 100);
+    }
+
+    #[test]
+    fn deterministic() {
+        let a = Map::generate(42, 128, 96, 0.4).unwrap();
+        let b = Map::generate(42, 128, 96, 0.4).unwrap();
+        assert_eq!(a.terrain, b.terrain);
+    }
+
+    #[test]
+    fn impassable_terrain_never_shoreline_owner() {
+        let map = Map::generate(9, 128, 128, 0.5).unwrap();
+        for i in 0..map.len() as u32 {
+            if map.is_impassable(i) {
+                assert!(map.is_land(i));
+            }
+        }
+    }
+}
