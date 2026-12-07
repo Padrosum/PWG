@@ -1127,10 +1127,14 @@ impl Game {
         my_comps.sort_unstable();
 
         let mut out = Vec::new();
-        let len = self.map.len() as u32;
+        let shore_count = self.map.sea_nav().shore_tiles().len() as u32;
+        if shore_count == 0 {
+            return out;
+        }
         for _ in 0..samples {
-            let t = self.rng.below(len);
-            if !self.is_conquerable(t) || !self.map.is_shoreline(t) {
+            let idx = self.rng.below(shore_count) as usize;
+            let t = self.map.sea_nav().shore_tiles()[idx];
+            if !self.is_conquerable(t) {
                 continue;
             }
             let owner = self.owner_at(t);

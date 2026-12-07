@@ -149,10 +149,8 @@ impl State {
     fn enter(&mut self, game: Game, ui: &AppWindow) {
         let size = Vec2::new(game.map.width() as f32, game.map.height() as f32);
         self.camera = Camera::new(size, self.camera.viewport);
-        if game.phase != GamePhase::Spawn
-            && let Some(spawn) = game.human().spawn_tile
-        {
-            self.focus_tile(&game.map, spawn);
+        if game.phase != GamePhase::Spawn {
+            self.focus_empire(&game);
         }
         self.game = Some(game);
         self.map_dirty = true;
@@ -191,6 +189,17 @@ impl State {
     fn focus_tile(&mut self, map: &Map, tile: u32) {
         self.camera.center = Vec2::new(map.x(tile) as f32, map.y(tile) as f32);
         self.camera.pixels_per_tile = self.camera.viewport.y / 110.0;
+        self.camera.clamp();
+    }
+
+    fn focus_empire(&mut self, game: &Game) {
+        let Some(spawn) = game.human().spawn_tile else {
+            return;
+        };
+        let tiles = game.human().tiles.max(100) as f32;
+        let span = (tiles.sqrt() * 4.5).clamp(110.0, game.map.height() as f32 * 0.95);
+        self.camera.center = Vec2::new(game.map.x(spawn) as f32, game.map.y(spawn) as f32);
+        self.camera.pixels_per_tile = self.camera.viewport.y / span;
         self.camera.clamp();
     }
 
@@ -1224,7 +1233,21 @@ fn main() -> anyhow::Result<()> {
     });
     on!(on_key, |s, ui, text| key(s, &ui, text.as_str()));
 
-    if args.iter().any(|a| a == "--auto") {
+    if let Some(path) = args.iter().position(|a| a == "--load").and_then(|i| args.get(i + 1)) {
+        let text = std::fs::read_to_string(path)?;
+        let game: Game = ron::from_str(&text)?;
+        let mut s = state.borrow_mut();
+        let first_ship = game
+            .ships()
+            .iter()
+            .find(|sh| sh.owner == game.human && sh.is_warship())
+            .or_else(|| game.ships().iter().find(|sh| sh.owner == game.human))
+            .map(|sh| sh.id);
+        s.enter(game, &ui);
+        if args.iter().any(|a| a == "--select-ship") {
+            s.selected_ship = first_ship;
+        }
+    } else if args.iter().any(|a| a == "--auto") {
         let mut s = state.borrow_mut();
         s.start(&ui);
         if let Some(g) = s.game.as_mut() {

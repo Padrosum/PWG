@@ -892,7 +892,17 @@ impl Game {
         let mut candidates: Vec<u32> = if what == Buildable::Port {
             let mut shores: Vec<u32> = self.shore_tiles_of(player).collect();
             shores.sort_unstable();
-            shores
+            // Okyanus kıyılarını iç göllere tercih et.
+            let ocean_shores: Vec<u32> = shores
+                .iter()
+                .copied()
+                .filter(|&t| self.map.sea_nav().adjacent_ocean(&self.map, t).is_some())
+                .collect();
+            if ocean_shores.is_empty() {
+                shores
+            } else {
+                ocean_shores
+            }
         } else {
             self.tiles_of(player).collect()
         };

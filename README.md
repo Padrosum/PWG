@@ -4,7 +4,7 @@
 kurallarının Rust ve wgpu ile yazılmış, hesap ya da sunucu istemeyen bir
 yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönetir.
 
-![Oyun ekranı: harita, bölgeler, HUD ve küçük harita](assets/screenshot-game.png)
+![Oyun ekranı: harekât masası arayüzü, bölgeler, limanlar, savaş gemisi menzili ve küçük harita](assets/screenshot-game.png)
 
 > Bu depo bir kopya değil, kural uyarlamasıdır. Simülasyon sıfırdan Rust ile
 > yazıldı; OpenFront'un TypeScript motorundan yalnızca sayısal kurallar ve
@@ -29,7 +29,7 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
   gemi seçimi/rota göstergesi, doğma seçimi, kayıt.
 - **Yerel Linux uygulaması:** Wayland/X11, Vulkan (GL yedeği), tek ikili.
 
-![Ana menü](assets/screenshot-menu.png)
+![Ana menü ve canlı harita önizlemesi](assets/screenshot-menu.png)
 
 ## Durum
 
@@ -60,8 +60,17 @@ ve X11 başlıkları gerekir.
 ### Kurulum
 
 ```bash
-./install.sh            # ~/.local/bin/pbattle + masaüstü girdisi
+./install.sh            # ~/.local/bin/pbattle + masaüstü girdisi ve simge
 ./install.sh --system   # /usr/local (sudo)
+```
+
+### Komut satırı seçenekleri
+
+```bash
+pbattle                        # Ana menüyle başlat
+pbattle --map /yol/maps/world  # OpenFront harita paketiyle başlat
+pbattle --load kayit.ron       # Belirli bir kayıt dosyasını doğrudan aç
+pbattle --auto                 # Hızlı başlangıç (otomatik doğma)
 ```
 
 ## Oynanış
@@ -86,9 +95,16 @@ Doğmak için haritada bir kara parçasına tıkla. Doğduktan sonra:
 | `F5` / `F9` | Kaydet / yükle |
 | `F11` | Tam ekran |
 
-Kazanmak için kara karelerinin **%80'ini** al. Şehir her seviyede ordu üst
-sınırını 250.000 yükseltir ve ele geçirilebilir. Savunma noktası 30 kare
-çevresinde saldırı kaybını 5 katına, ilerlemeyi 3 katına çıkarır.
+Kazanmak için kara karelerinin **%80'ini** al. Şehir ordu üst sınırını
++250.000 yükseltir ve ele geçirilebilir. Savunma noktası 30 kare çevresinde
+saldırı kaybını 5 katına, ilerlemeyi 3 katına çıkarır.
+
+Denize bakan kıyılara **liman** (`P`) kurarak ek altın geliri ve **savaş
+gemisi** (`W`) üretimi açabilirsin. Kara sınırı olmayan bir hedefe tıklamak
+veya **deniz çıkarması** (`T`) modunu kullanmak kıyıdan/limandan taşıma gemisi
+kaldırır; seçili taşıma gemisini `R` ile geri çekebilir, seçili savaş gemisinin
+devriye noktasını suya sağ tıklayarak taşıyabilirsin. Savaş gemileri düşman
+gemilerini batırdıkça gazilik rütbesi (`★`–`★★★`) kazanır.
 
 Ordu üst sınırı bölge sayısıyla **ağır ağır** büyür (`2·(n^0.6·1000+50000)`),
 yani sadece toprak toplamak yetmez; şehir kurmak gerekir. Asker üretimi sınıra
@@ -114,8 +130,9 @@ cargo test --workspace
 cargo clippy --workspace --all-targets
 ```
 
-Çekirdek testleri doğma, saldırı maliyeti, bina kuralları, elenme, zafer ve
-aynı tohumun aynı durumu üretmesini kapsar.
+Çekirdek, harita ve yapay zekâ testleri doğma, saldırı maliyeti, bina
+kuralları, deniz A*'sı ve bileşen kontrolü, amfibi çıkarma/geri çekilme, savaş
+gemisi gaziliği, elenme, zafer ve aynı tohumun aynı durumu üretmesini kapsar.
 
 ## Lisans ve atıf
 

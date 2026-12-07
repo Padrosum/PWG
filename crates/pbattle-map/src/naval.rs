@@ -25,6 +25,8 @@ pub struct SeaNav {
     land_comp_size: Vec<u32>,
     /// Karaya uzaklık (0 = kara, 1..=31 = su karesinin kıyıya BFS uzaklığı).
     dist_to_land: Vec<u8>,
+    /// Gezilebilir suya komşu sahiplenilebilir kıyı kareleri.
+    shore_tiles: Vec<u32>,
 }
 
 impl SeaNav {
@@ -114,6 +116,27 @@ impl SeaNav {
             }
         }
 
+        let mut shore_tiles = Vec::new();
+        for i in 0..len as u32 {
+            if !map.is_land(i) || map.is_impassable(i) || !map.is_shoreline(i) {
+                continue;
+            }
+            let n = map.neighbors4(i, &mut buf);
+            let navigable = buf[..n].iter().any(|&nb| {
+                if !map.is_water(nb) {
+                    return false;
+                }
+                if map.is_ocean(nb) {
+                    return true;
+                }
+                let c = water_comp[nb as usize];
+                c != u32::MAX && water_comp_size[c as usize] >= MIN_NAVIGABLE_WATER
+            });
+            if navigable {
+                shore_tiles.push(i);
+            }
+        }
+
         Self {
             width,
             height,
@@ -122,6 +145,7 @@ impl SeaNav {
             land_comp,
             land_comp_size,
             dist_to_land,
+            shore_tiles,
         }
     }
 
@@ -163,6 +187,22 @@ impl SeaNav {
 
     pub fn dist_to_land(&self, tile: u32) -> u8 {
         self.dist_to_land.get(tile as usize).copied().unwrap_or(0)
+    }
+
+    /// Gezilebilir suya bakan tüm sahiplenilebilir kıyı kareleri.
+    pub fn shore_tiles(&self) -> &[u32] {
+        &self.shore_tiles
+    }
+
+    /// Bir kıyı karesine bitişik okyanus (`OCEAN_BIT`) karesi varsa döndürür.
+    pub fn adjacent_ocean(&self, map: &Map, land_tile: u32) -> Option<u32> {
+        let mut buf = [0u32; 4];
+        let n = map.neighbors4(land_tile, &mut buf);
+        buf[..n]
+            .iter()
+            .copied()
+            .filter(|&nb| map.is_water(nb) && map.is_ocean(nb))
+            .max_by_key(|&nb| (self.dist_to_land(nb), Reverse(nb)))
     }
 
     /// Küçük iç göletler hariç gemilerin seyredebileceği su karesi mi.
