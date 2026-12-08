@@ -16,6 +16,12 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
 - **Deterministik simülasyon:** sabit 100 ms adım, tohumlanmış PRNG, kayıt/yükleme.
 - **Tarafsız ve düşman toprağına yayılan saldırılar:** cephe öncelik kuyruğu,
   araziye göre kayıp, savunma noktası desteği.
+- **Arazi:** sıradağlar, karlı geçilmez zirveler ve geçitler; yokuş yukarı
+  saldırı pahalı ve yavaş, yokuş aşağı ucuz.
+- **Stratejik noktalar:** altın madeni (gelir), kale (çevresini tahkim eder),
+  kasaba (ordu sınırı). İnşa edilmez, toprağıyla ele geçirilir.
+- **Hedefli saldırı:** tıkladığın kare cephenin odağı olur, ordu oraya kama gibi
+  ilerler.
 - **Ekonomi:** altın geliri, şehir (ordu üst sınırı), savunma noktası, liman
   (deniz geliri ve savaş gemisi üretimi), artan maliyetler.
 - **Deniz savaşı:** kıyı yumuşatmalı deniz A*'sı, taşıma gemisiyle amfibi
@@ -33,7 +39,8 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
 
 ## Durum
 
-**v0.2** tamamlandı: kara savaşı, genişleme, şehirler, savunma noktaları,
+**v0.3** (arazi ve cephe) tamamlandı: sıradağlar, yükseklik avantajı,
+stratejik noktalar ve hedefli saldırı. **v0.2** ile gelenler: kara savaşı, genişleme, şehirler, savunma noktaları,
 limanlar, amfibi taşıma gemileri, devriye gezen savaş gemileri, yapay zekâ,
 zafer/elenme, kayıt ve Slint arayüzü çalışır. Nükleer silahlar, diplomasi ve
 harita paketleri [yol haritasında](ROADMAP.md).
@@ -79,7 +86,7 @@ Doğmak için haritada bir kara parçasına tıkla. Doğduktan sonra:
 
 | Girdi | İşlev |
 |---|---|
-| Sol tık (tarafsız/düşman kare) | Komşuysa karadan, deniz aşırıysa taşıma gemisiyle saldır |
+| Sol tık (tarafsız/düşman kare) | Komşuysa karadan (cephe tıklanan kareye yönelir), deniz aşırıysa taşıma gemisiyle saldır |
 | Sol tık (gemi) | Gemiyi seç (menzil, rota, geri çekilme kartı) |
 | Sol tık (inşa/donanma modu) | Şehir, savunma, liman, savaş gemisi veya deniz çıkarması |
 | Sağ tık | İnşadan çık veya seçili savaş gemisinin devriye noktasını taşı |
@@ -105,6 +112,12 @@ veya **deniz çıkarması** (`T`) modunu kullanmak kıyıdan/limandan taşıma g
 kaldırır; seçili taşıma gemisini `R` ile geri çekebilir, seçili savaş gemisinin
 devriye noktasını suya sağ tıklayarak taşıyabilirsin. Savaş gemileri düşman
 gemilerini batırdıkça gazilik rütbesi (`★`–`★★★`) kazanır.
+
+Haritadaki **stratejik noktalar** toprağıyla birlikte ele geçer: altın madeni
+saniyede +400 altın, kale 18 kare çevresinde saldırıları 3 kat pahalı yapar,
+kasaba ordu sınırını +120.000 artırır. Dağlara **yokuş yukarı** saldırmak kayıpları
+iki katına kadar çıkarır; imleç bilgisinde "Saldırırsan" satırı bunu gösterir.
+Karlı zirveler geçilmez, geçitler cephenin kilit noktalarıdır.
 
 Ordu üst sınırı bölge sayısıyla **ağır ağır** büyür (`2·(n^0.6·1000+50000)`),
 yani sadece toprak toplamak yetmez; şehir kurmak gerekir. Asker üretimi sınıra

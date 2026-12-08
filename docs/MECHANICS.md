@@ -85,6 +85,50 @@ değiştirir; inşaat hâlindeki yapı yıkılır ve sayaç iade edilir.
   - 6+ batırma (**Seçkin ★★★**): +%60 can/hasar, +%30 hız, -%25 yükleme süresi, +%15 menzil
   - Ganimet: taşıma batırma +25.000, savaş gemisi batırma +75.000 altın.
 
+## Arazi, stratejik noktalar ve hedefli saldırı (Pbattle'ın kendi kuralları)
+
+Bu bölümdeki kurallar OpenFront'ta yoktur; değerler `Rules` içinde ayarlanabilir
+ve eski kayıtlar varsayılanlarla açılır.
+
+- **Sıradağlar:** Prosedürel haritada yükseklik, kıta gövdesi ile keskinleştirilmiş
+  sırt gürültüsünün karışımıdır. Sınıflar kara üzerindeki yüzdeliklerle atanır:
+  yaklaşık %58 ova, %26 yayla, %13 dağ, %3 geçilmez zirve. Doğal geçitler ayrı bir
+  gürültüyle açılır; zirveler bir kara parçasını kopuk ceplere bölerse en ucuz yol
+  0-1 BFS ile bulunup dağ karesine indirilir (`Map::carve_passes`). Böylece hiçbir
+  bölge kuşatılmış doğmaz.
+- **Yükseklik avantajı:** Saldırgan, hedef kareye komşu en yüksek karesinden
+  ölçülür. Yokuş yukarı her yükseklik basamağı kaybı `%4` artırır (en çok `×2`),
+  hızı yarısı kadar düşürür (en çok `×1,5`). Yokuş aşağı kayıp `%2,4`/basamak azalır
+  (en az `×0,75`). OpenFront'un arazi büyüklüğü (`mag`) çarpanına eklenir.
+- **Stratejik noktalar:** Oyun başında ayrı bir tohum akışıyla yerleştirilir; inşa
+  edilemez, toprağıyla birlikte el değiştirir. Her türden `kara/45.000` adet
+  (3 ile 16 arası), aralarında harita boyuna göre 18-70 kare.
+  | Nokta | Yer | Etki |
+  |---|---|---|
+  | Altın madeni | Yükseklik ≥ 12 | Tick başına +40 altın (+400/sn) |
+  | Kale | Dağ/yayla, 4 kare içinde zirve | 18 kare içinde saldırı kaybı ×3, hız ×2 (savunma noktasıyla toplanmaz, büyüğü geçer) |
+  | Kasaba | İç ova | Ordu üst sınırı +120.000 |
+- **Hedefli saldırı:** Tıklanan kare saldırının odağı olur. Cephe kareleri, odağa
+  uzaklıkları kadar (`0,6` tick/kare, ±%5 zar payıyla) geç sıraya girer; cephe kama
+  gibi odağa ilerler, odak alınınca normal yayılmaya döner. Süren saldırıya yeni
+  tıklama odağı günceller. Odak yalnız yön verir: aynı askerle alınan toprak ve
+  kare başı kayıp değişmez. Yapay zekâ uluslar yakındaki sahipsiz ya da düşman
+  noktalara odaklanır, yanında nokta olan komşuyu daha cazip hedef sayar.
+- **Katman sınırı:** Bir tickte alınan karenin komşuları ancak sonraki tickte
+  alınabilir; cephe tick başına en çok bir kare derinleşir. Bu olmadan odaklı
+  saldırı tek karelik bir iğne gibi hedefe fırlıyordu (177 kare 0,6 sn'de; düşman
+  toprağında 110 kare 0,4 sn'de). İğne cepheyi uzatıp kare başı maliyeti düşürdüğü
+  için kendi kendini de hızlandırıyordu.
+- **Kuşatılan kareler:** Üç yanı saldırganın olan cephe karesi kuyrukta öne alınır;
+  dört yanı da aynı oyuncunun olan tek tarafsız kare kendiliğinden katılır. Asker
+  biterken geride delik kalmaz.
+- **Ölçüm aracı:** `cargo run --release -p pbattle-core --example focus_lab -- <klasör> [real]`
+  odaklı/odaksız saldırıyı ova, düşman, geçit ve gerçek harita senaryolarında
+  çalıştırıp tick başına ölçüm (`.tsv`) ve kare görüntüsü (`.ppm`) yazar.
+- **Öncelik zarı:** Cephe önceliğindeki zar sürekli değerlidir. Önceki tam sayı zar
+  eşitlikleri kare numarasıyla bozuyor, her saldırıyı haritanın kuzeybatısına
+  kaydırıyordu.
+
 ## Zafer
 
 Kara karelerinin %80'i (`PERCENT_TILES_OWNED_TO_WIN`) veya tek sağ kalan.
@@ -102,4 +146,7 @@ tek oyunculuda ilk temas için uzatıldı).
 - Asker üretimi tick başına uygulanır (OpenFront'ta oyuncu yürütücüsünde).
 - Botlar da genişler; OpenFront'ta kabileler yalnızca tarafsıza saldırır.
 - Yapı seviyesi (şehir yükseltmesi) henüz yoktur.
+- Sıradağ üretimi, yükseklik avantajı, stratejik noktalar ve hedefli saldırı
+  Pbattle'a özgüdür (yukarıdaki bölüm).
+- Oyuncu paletinde gri ton yoktur; dağ rengiyle karışıyordu.
 - Fallout, nükleer silahlar, ittifak ve diplomasi ticareti v0.3-v0.4'e ayrılmıştır.

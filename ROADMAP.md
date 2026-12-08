@@ -18,27 +18,37 @@
 - [x] Deniz A*'sı, kıyı yumuşatma, bileşen kontrolü
 - [x] Taşıma/savaş gemisi çizimi ve seçim
 
-## v0.3 — stratejik silahlar
+## v0.3 — arazi ve cephe (tamam)
+
+- [x] Sıradağlar, geçilmez zirveler, doğal ve oyulmuş geçitler
+- [x] Yokuş yukarı/aşağı saldırı çarpanı
+- [x] Stratejik noktalar: altın madeni, kale, kasaba
+- [x] Hedefli saldırı (cephe tıklanan noktaya kama gibi ilerler)
+- [x] Yapay zekânın noktalara ve odağa yönelmesi
+- [x] Kabartma gölgesi, eş yükselti çizgileri, zirve taraması
+- [x] Arayüzde anti-slop geçişi (`DESIGN.md`), ekran dışı harita anlık görüntüsü
+
+## v0.4 — stratejik silahlar
 
 - [ ] Füze silosu, atom bombası, hidrojen bombası, MIRV
 - [ ] SAM rampası ve önleme
 - [ ] Fallout: savunma çarpanı ve görsel
 - [ ] Nükleer yörünge çizimi, patlama halkaları
 
-## v0.4 — diplomasi
+## v0.5 — diplomasi
 
 - [ ] İttifak teklifi/kabulü, süre, ihanet cezası
 - [ ] Asker/altın bağışı, liman ticareti
 - [ ] Ortak zafer ve takım modu
 
-## v0.5 — haritalar ve dağıtım
+## v0.6 — haritalar ve dağıtım
 
 - [ ] Menüden OpenFront harita paketi içe aktarma
 - [ ] Gerçek dünya paketlerini indirme ve önbellek
 - [ ] Harita küçük resmi ve önizleme
 - [ ] Flatpak/AppImage ve AUR paketi
 
-## v0.6 — ses ve cila
+## v0.7 — ses ve cila
 
 - [ ] Ses efekti katmanı, müzik
 - [ ] Saldırı okları, cephe parlaması, seçim animasyonları
