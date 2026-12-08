@@ -155,7 +155,10 @@ impl SeaNav {
     }
 
     pub fn water_component_size(&self, comp: u32) -> u32 {
-        self.water_comp_size.get(comp as usize).copied().unwrap_or(0)
+        self.water_comp_size
+            .get(comp as usize)
+            .copied()
+            .unwrap_or(0)
     }
 
     pub fn land_component(&self, tile: u32) -> Option<u32> {
@@ -235,7 +238,9 @@ impl SeaNav {
         buf[..n]
             .iter()
             .copied()
-            .filter(|&nb| self.water_component(nb) == Some(comp) && self.is_navigable_water(map, nb))
+            .filter(|&nb| {
+                self.water_component(nb) == Some(comp) && self.is_navigable_water(map, nb)
+            })
             .max_by_key(|&nb| (self.dist_to_land(nb), Reverse(nb)))
     }
 
@@ -263,8 +268,7 @@ impl SeaNav {
                     continue;
                 }
                 let t = map.idx(x as u32, y as u32);
-                if self.is_navigable_water(map, t)
-                    && best.is_none_or(|(bd, bt)| (d2, t) < (bd, bt))
+                if self.is_navigable_water(map, t) && best.is_none_or(|(bd, bt)| (d2, t) < (bd, bt))
                 {
                     best = Some((d2, t));
                 }
@@ -490,7 +494,13 @@ impl SeaNav {
         Some(out)
     }
 
-    fn astar_fine(&self, map: &Map, start: u32, goal: u32, max_expansions: usize) -> Option<Vec<u32>> {
+    fn astar_fine(
+        &self,
+        map: &Map,
+        start: u32,
+        goal: u32,
+        max_expansions: usize,
+    ) -> Option<Vec<u32>> {
         let sx = map.x(start) as i32;
         let sy = map.y(start) as i32;
         let gx = map.x(goal) as i32;
@@ -696,11 +706,17 @@ mod tests {
         assert!(nav.same_water(start, goal));
         assert!(!nav.water_line_clear(&map, start, goal, false));
 
-        let path = nav.find_path(&map, start, goal).expect("deniz rotası bulunmalı");
+        let path = nav
+            .find_path(&map, start, goal)
+            .expect("deniz rotası bulunmalı");
         assert_eq!(*path.first().unwrap(), start);
         assert_eq!(*path.last().unwrap(), goal);
         // Yumuşatılmış rota tüm segmentlerde sudan geçmeli ve çok az ara nokta içermeli.
-        assert!(path.len() < 16, "yumuşatılmış rota kısa olmalı: {}", path.len());
+        assert!(
+            path.len() < 16,
+            "yumuşatılmış rota kısa olmalı: {}",
+            path.len()
+        );
         for pair in path.windows(2) {
             assert!(
                 nav.water_line_clear(&map, pair[0], pair[1], false),
@@ -735,7 +751,9 @@ mod tests {
     fn pathfinding_is_deterministic_on_generated_map() {
         let map = Map::generate(42, 256, 160, 0.42).unwrap();
         let nav = map.sea_nav();
-        let start = nav.nearest_navigable_water(&map, map.idx(10, 10), 20).unwrap();
+        let start = nav
+            .nearest_navigable_water(&map, map.idx(10, 10), 20)
+            .unwrap();
         let goal = nav
             .nearest_navigable_water(&map, map.idx(245, 150), 20)
             .unwrap();
@@ -748,11 +766,15 @@ mod tests {
     fn coarse_to_fine_route_works_on_large_map() {
         let map = Map::generate(2026, 640, 400, 0.42).unwrap();
         let nav = map.sea_nav();
-        let start = nav.nearest_navigable_water(&map, map.idx(12, 12), 20).unwrap();
+        let start = nav
+            .nearest_navigable_water(&map, map.idx(12, 12), 20)
+            .unwrap();
         let goal = nav
             .nearest_navigable_water(&map, map.idx(628, 388), 20)
             .unwrap();
-        let path = nav.find_path(&map, start, goal).expect("büyük haritada deniz rotası bulunmalı");
+        let path = nav
+            .find_path(&map, start, goal)
+            .expect("büyük haritada deniz rotası bulunmalı");
         assert_eq!(*path.first().unwrap(), start);
         assert_eq!(*path.last().unwrap(), goal);
         for pair in path.windows(2) {

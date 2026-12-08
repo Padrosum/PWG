@@ -1,11 +1,11 @@
 //! Deniz savaşı çekirdeği: taşıma gemileri, kıyı çıkarması, geri çekilme,
 //! savaş gemisi devriyesi, topçu mermileri, gemi sağlığı ve gazilik.
 
+use crate::PlayerId;
 use crate::attack::Attack;
 use crate::config::Rules;
 use crate::game::{ActionError, Game, GamePhase};
 use crate::unit::{UnitKind, warship_gold_cost};
-use crate::PlayerId;
 use pbattle_map::Map;
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -66,7 +66,13 @@ impl Ship {
     }
 
     pub fn is_retreating(&self) -> bool {
-        matches!(self.kind, ShipKind::Transport { retreating: true, .. })
+        matches!(
+            self.kind,
+            ShipKind::Transport {
+                retreating: true,
+                ..
+            }
+        )
     }
 
     pub fn troops(&self) -> f64 {
@@ -443,7 +449,8 @@ impl Game {
         }
 
         // Hedef kıyı karesini belirle.
-        let (dest_shore, dest_water, target_owner) = self.resolve_landing_shore(attacker, dest_tile)?;
+        let (dest_shore, dest_water, target_owner) =
+            self.resolve_landing_shore(attacker, dest_tile)?;
         if let Some(t) = target_owner {
             let p = self.player(t).ok_or(ActionError::InvalidTarget)?;
             if !p.alive || t == attacker {
@@ -571,7 +578,9 @@ impl Game {
         let idx = self
             .ships()
             .iter()
-            .position(|s| s.id == ship_id && s.owner == player && s.is_transport() && !s.is_retreating())
+            .position(|s| {
+                s.id == ship_id && s.owner == player && s.is_transport() && !s.is_retreating()
+            })
             .ok_or(ActionError::InvalidShip)?;
 
         let (cur_tile, origin_shore, origin_water) = {
@@ -746,7 +755,8 @@ impl Game {
                             *rd = rd.saturating_sub(1);
                         }
                         if regen_delay == 0 && ship.hp < ship.max_hp {
-                            let heal = rules.warship_regen_per_tick * if near_port { 1.5 } else { 1.0 };
+                            let heal =
+                                rules.warship_regen_per_tick * if near_port { 1.5 } else { 1.0 };
                             ship.hp = (ship.hp + heal).min(ship.max_hp);
                         }
                     }
@@ -771,17 +781,14 @@ impl Game {
                         let dist = ((other.x - sx).powi(2) + (other.y - sy).powi(2)).sqrt();
                         let score = if other.warship { dist } else { dist * 0.72 };
                         if dist <= range
-                            && best_fire.is_none_or(|(bs, bid, _, _)| {
-                                (score, other.id) < (bs, bid)
-                            })
+                            && best_fire.is_none_or(|(bs, bid, _, _)| (score, other.id) < (bs, bid))
                         {
                             best_fire = Some((score, other.id, other.x, other.y));
                         }
                         let from_patrol = ((other.x - px).powi(2) + (other.y - py).powi(2)).sqrt();
                         if from_patrol <= detect_r
-                            && best_chase.is_none_or(|(bs, bid, _, _)| {
-                                (score, other.id) < (bs, bid)
-                            })
+                            && best_chase
+                                .is_none_or(|(bs, bid, _, _)| (score, other.id) < (bs, bid))
                         {
                             best_chase = Some((score, other.id, other.x, other.y));
                         }
@@ -817,8 +824,10 @@ impl Game {
                             *target_ship = Some(tid);
                         }
                         if (tick + ship_id as u64).is_multiple_of(8) || reached {
-                            let gx = (tx.floor() as i32).clamp(0, self.map.width() as i32 - 1) as u32;
-                            let gy = (ty.floor() as i32).clamp(0, self.map.height() as i32 - 1) as u32;
+                            let gx =
+                                (tx.floor() as i32).clamp(0, self.map.width() as i32 - 1) as u32;
+                            let gy =
+                                (ty.floor() as i32).clamp(0, self.map.height() as i32 - 1) as u32;
                             if let Some(c) = comp {
                                 intercept_requests.push((idx, self.map.idx(gx, gy), c));
                             }
@@ -829,9 +838,7 @@ impl Game {
                         {
                             *target_ship = None;
                         }
-                        if reached
-                            && let Some(c) = comp
-                        {
+                        if reached && let Some(c) = comp {
                             patrol_requests.push((idx, patrol_center, c));
                         }
                     }
@@ -857,7 +864,8 @@ impl Game {
         }
 
         for (idx, center, comp) in patrol_requests {
-            if let Some(goal) = self.pick_patrol_waypoint(center, comp, rules.warship_patrol_radius) {
+            if let Some(goal) = self.pick_patrol_waypoint(center, comp, rules.warship_patrol_radius)
+            {
                 let cur = self.ships()[idx].current_tile(&self.map);
                 let nav = self.map.sea_nav();
                 if let Some(start) = nav.nearest_navigable_water(&self.map, cur, 3)
@@ -1108,7 +1116,11 @@ impl Game {
 
     /// Yapay zekâ için: oyuncunun deniz üzerinden ulaşabileceği tarafsız ya da
     /// düşman kıyı hedeflerinden örnekler seçer.
-    pub fn sample_sea_targets(&mut self, player: PlayerId, samples: usize) -> Vec<(Option<PlayerId>, u32)> {
+    pub fn sample_sea_targets(
+        &mut self,
+        player: PlayerId,
+        samples: usize,
+    ) -> Vec<(Option<PlayerId>, u32)> {
         let mut my_comps: Vec<u32> = Vec::new();
         {
             let nav = self.map.sea_nav();
@@ -1142,7 +1154,9 @@ impl Game {
                 continue;
             }
             if let Some(o) = owner
-                && self.player(o).is_none_or(|p| !p.alive || p.is_immune(self.tick))
+                && self
+                    .player(o)
+                    .is_none_or(|p| !p.alive || p.is_immune(self.tick))
             {
                 continue;
             }
