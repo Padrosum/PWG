@@ -33,6 +33,10 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
   dokularından çizer; sınır, kıyı, deniz derinliği ve gölgeleme gölgelendiricide.
 - **Arayüz:** Slint ile harekât masası HUD'u, liderler tablosu, küçük harita,
   gemi seçimi/rota göstergesi, doğma seçimi, kayıt.
+- **Müzik:** kodda bestelenmiş, telifsiz "Cephe Hattı" (Re minör, 84 BPM,
+  ~91 sn dikişsiz döngü): yaylı ostinato, timpani, trampet marşı, fifre.
+  `cargo run --release -p pbattle-audio --example music_wav -- dosya.wav` ile
+  WAV olarak da yazılır.
 - **Yerel Linux uygulaması:** Wayland/X11, Vulkan (GL yedeği), tek ikili.
 
 ![Ana menü ve canlı harita önizlemesi](assets/screenshot-menu.png)
@@ -101,6 +105,7 @@ Doğmak için haritada bir kara parçasına tıkla. Doğduktan sonra:
 | `F1` | Yardım |
 | `F5` / `F9` | Kaydet / yükle |
 | `F11` | Tam ekran |
+| `M` | Müziği aç/kapat (`PBATTLE_MUTE=1` tamamen kapatır) |
 
 Kazanmak için kara karelerinin **%80'ini** al. Şehir ordu üst sınırını
 +250.000 yükseltir ve ele geçirilebilir. Savunma noktası 30 kare çevresinde

@@ -66,6 +66,8 @@ struct State {
     minimap_at: Instant,
     outcome_shown: bool,
     scale: f32,
+    /// Arka plan müziği; ses aygıtı yoksa `None`.
+    music: Option<pbattle_audio::Music>,
 }
 
 impl State {
@@ -92,6 +94,7 @@ impl State {
             minimap_at: Instant::now(),
             outcome_shown: false,
             scale: 1.0,
+            music: None,
         }
     }
 
@@ -368,6 +371,9 @@ impl State {
 
     /// Simülasyonu gerçek zamana göre ilerletir.
     fn step(&mut self, ui: &AppWindow) {
+        if let Some(m) = self.music.as_mut() {
+            m.poll();
+        }
         let now = Instant::now();
         let dt = (now - self.last).min(Duration::from_millis(250));
         self.last = now;
@@ -1174,6 +1180,15 @@ fn key(state: &mut State, ui: &AppWindow, text: &str) -> bool {
         state.load(ui);
         return true;
     }
+    if text.eq_ignore_ascii_case("m") {
+        let msg = match state.music.as_mut().map(|m| m.toggle()) {
+            Some(true) => "Müzik açık",
+            Some(false) => "Müzik kapalı",
+            None => "Ses aygıtı bulunamadı",
+        };
+        state.toast(msg);
+        return true;
+    }
     if !playing {
         return false;
     }
@@ -1270,6 +1285,10 @@ fn main() -> anyhow::Result<()> {
     let ui = AppWindow::new()?;
     let state = Rc::new(RefCell::new(State::new()));
     let hud = ui.global::<Hud>();
+    // Müzik ayrı iş parçacığında sentezlenir; PBATTLE_MUTE=1 tamamen kapatır.
+    if std::env::var_os("PBATTLE_MUTE").is_none_or(|v| v != "1") {
+        state.borrow_mut().music = pbattle_audio::Music::start(true);
+    }
     hud.set_save_exists(save_path().exists());
 
     let args: Vec<String> = std::env::args().collect();

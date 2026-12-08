@@ -6,6 +6,7 @@ members = [
   "crates/pbattle-ai",
   "crates/pbattle-render",
   "crates/pbattle-app",
+  "crates/pbattle-audio",
 ]
 
 [workspace.package]
@@ -32,6 +33,7 @@ pbattle-map = { path = "crates/pbattle-map" }
 pbattle-core = { path = "crates/pbattle-core" }
 pbattle-ai = { path = "crates/pbattle-ai" }
 pbattle-render = { path = "crates/pbattle-render" }
+pbattle-audio = { path = "crates/pbattle-audio" }
 
 [profile.release]
 lto = "fat"

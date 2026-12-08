@@ -13,6 +13,7 @@ pbattle-core.workspace = true
 pbattle-map.workspace = true
 pbattle-ai.workspace = true
 pbattle-render.workspace = true
+pbattle-audio.workspace = true
 anyhow.workspace = true
 glam.workspace = true
 ron.workspace = true

@@ -32,3 +32,9 @@
 
 Kaynak AGPL-3.0-or-later. Ağ üzerinden sunulan değiştirilmiş sürümlerde de
 kaynağın açılması gerekir.
+
+## Müzik
+
+"Cephe Hattı" (`crates/pbattle-audio/src/compose.rs`) Pbattle için kodda
+bestelenip sentezlendi: örnek, kayıt ya da üçüncü taraf malzemesi yoktur.
+Projenin lisansını (AGPL-3.0-or-later) taşır.
