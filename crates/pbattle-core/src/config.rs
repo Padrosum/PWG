@@ -80,6 +80,47 @@ pub struct Rules {
     pub shell_speed: f32,
     pub instant_conquest_tiles: u32,
     pub difficulty: Difficulty,
+    /// Altın madeni başına tick geliri.
+    #[serde(default = "d_mine_gold")]
+    pub mine_gold_per_tick: f64,
+    /// Kasaba başına ordu üst sınırı artışı.
+    #[serde(default = "d_town_cap")]
+    pub town_troop_cap: f64,
+    /// Kalenin etki yarıçapı (kare).
+    #[serde(default = "d_fort_range")]
+    pub fort_range: u32,
+    #[serde(default = "d_fort_defense")]
+    pub fort_defense_bonus: f64,
+    #[serde(default = "d_fort_speed")]
+    pub fort_speed_bonus: f64,
+    /// Yokuş yukarı saldırıda yükseklik farkı başına kayıp artışı.
+    #[serde(default = "d_uphill_loss")]
+    pub uphill_loss_per_step: f64,
+    /// Hedefli saldırıda odaktan uzaklık başına öncelik gecikmesi (tick).
+    #[serde(default = "d_focus_weight")]
+    pub attack_focus_weight: f64,
+}
+
+fn d_mine_gold() -> f64 {
+    40.0
+}
+fn d_town_cap() -> f64 {
+    120_000.0
+}
+fn d_fort_range() -> u32 {
+    18
+}
+fn d_fort_defense() -> f64 {
+    3.0
+}
+fn d_fort_speed() -> f64 {
+    2.0
+}
+fn d_uphill_loss() -> f64 {
+    0.04
+}
+fn d_focus_weight() -> f64 {
+    0.6
 }
 
 impl Default for Rules {
@@ -122,6 +163,13 @@ impl Default for Rules {
             shell_speed: 6.5,
             instant_conquest_tiles: 100,
             difficulty: Difficulty::Normal,
+            mine_gold_per_tick: d_mine_gold(),
+            town_troop_cap: d_town_cap(),
+            fort_range: d_fort_range(),
+            fort_defense_bonus: d_fort_defense(),
+            fort_speed_bonus: d_fort_speed(),
+            uphill_loss_per_step: d_uphill_loss(),
+            attack_focus_weight: d_focus_weight(),
         }
     }
 }

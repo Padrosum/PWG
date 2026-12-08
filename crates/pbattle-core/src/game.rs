@@ -7,6 +7,7 @@ use crate::config::Rules;
 use crate::naval::{Shell, Ship};
 use crate::player::{Player, PlayerKind};
 use crate::rng::Pcg32;
+use crate::site::{Site, SiteKind, place_sites};
 use crate::unit::{Buildable, Unit, UnitKind, warship_gold_cost};
 use crate::{NO_PLAYER, PlayerId};
 
@@ -71,9 +72,10 @@ pub enum ActionError {
 }
 
 pub const PLAYER_COLORS: [u32; 24] = [
-    0xE5484D, 0x3E9BFF, 0x30A46C, 0xF5A524, 0x8E4EC6, 0x12A594, 0xD6409F, 0x9E9E9E, 0xB54708,
-    0x0091FF, 0x46A758, 0xFFB224, 0xA180F0, 0x00A2C7, 0xE93D82, 0x707070, 0xD44D0F, 0x52A8FF,
-    0x63C174, 0xFFC53D, 0xBAA1F5, 0x29C7DB, 0xF76A9A, 0x8D8D8D,
+    // Gri yok: griler dağ ve zirve renginden ayırt edilemiyordu.
+    0xE5484D, 0x3E9BFF, 0x30A46C, 0xF5A524, 0x8E4EC6, 0x12A594, 0xD6409F, 0x3D5A99, 0xB54708,
+    0x0091FF, 0x46A758, 0xFFB224, 0xA180F0, 0x00A2C7, 0xE93D82, 0x9B2C4A, 0xD44D0F, 0x52A8FF,
+    0x63C174, 0xFFC53D, 0xBAA1F5, 0x29C7DB, 0xF76A9A, 0x1F7A6D,
 ];
 
 const NATION_NAMES: [&str; 24] = [
@@ -118,6 +120,8 @@ pub struct Game {
     attacks: Vec<Attack>,
     ships: Vec<Ship>,
     shells: Vec<Shell>,
+    #[serde(default)]
+    sites: Vec<Site>,
     pub rng: Pcg32,
     next_unit: u32,
     next_ship: u32,
@@ -158,6 +162,7 @@ impl Game {
             attacks: Vec::new(),
             ships: Vec::new(),
             shells: Vec::new(),
+            sites: Vec::new(),
             rng: Pcg32::new(seed),
             next_unit: 1,
             next_ship: 1,
@@ -167,6 +172,9 @@ impl Game {
             eliminated_this_tick: Vec::new(),
             human: 0,
         };
+        // Noktalar ayrı bir akıştan konur; oyuncu sayısı değişse de yerleri aynı kalır.
+        let mut site_rng = Pcg32::new(seed ^ 0x51e5_0000_0000_51e5);
+        game.sites = place_sites(&game.map, &mut site_rng, owned_land);
         let human = game.add_player(PlayerKind::Human, human_name);
         game.human = human;
         for i in 0..nations {
@@ -218,6 +226,78 @@ impl Game {
 
     pub fn ship(&self, id: u32) -> Option<&Ship> {
         self.ships.iter().find(|s| s.id == id)
+    }
+
+    pub fn sites(&self) -> &[Site] {
+        &self.sites
+    }
+
+    pub fn site_at(&self, tile: u32) -> Option<&Site> {
+        self.sites.iter().find(|s| s.tile == tile)
+    }
+
+    /// Oyuncunun elindeki belirli türden nokta sayısı.
+    pub fn site_count(&self, player: PlayerId, kind: SiteKind) -> u32 {
+        self.sites
+            .iter()
+            .filter(|s| s.kind == kind && self.owner[s.tile as usize] == player)
+            .count() as u32
+    }
+
+    /// Karenin üzerindeki en güçlü savunma çarpanları (kayıp, hız): savunma
+    /// noktası ve kale birbirine eklenmez, büyüğü geçerlidir.
+    pub fn defense_modifiers(&self, tile: u32, defender: PlayerId) -> (f64, f64) {
+        let mut loss = 1.0f64;
+        let mut speed = 1.0f64;
+        if self.active_defense_post_near(tile, defender) {
+            loss = loss.max(self.rules.defense_post_defense_bonus);
+            speed = speed.max(self.rules.defense_post_speed_bonus);
+        }
+        if self.fort_near(tile, defender) {
+            loss = loss.max(self.rules.fort_defense_bonus);
+            speed = speed.max(self.rules.fort_speed_bonus);
+        }
+        (loss, speed)
+    }
+
+    pub fn fort_near(&self, tile: u32, player: PlayerId) -> bool {
+        let r2 = (self.rules.fort_range * self.rules.fort_range) as i64;
+        let x = self.map.x(tile) as i64;
+        let y = self.map.y(tile) as i64;
+        self.sites.iter().any(|s| {
+            s.kind == SiteKind::Fort && self.owner[s.tile as usize] == player && {
+                let dx = self.map.x(s.tile) as i64 - x;
+                let dy = self.map.y(s.tile) as i64 - y;
+                dx * dx + dy * dy <= r2
+            }
+        })
+    }
+
+    /// Yükseklik farkının saldırıya etkisi: (kayıp çarpanı, hız çarpanı).
+    /// Saldırganın hedef kareye komşu en yüksek karesinden ölçülür; yokuş
+    /// yukarı pahalı ve yavaş, yokuş aşağı biraz ucuzdur.
+    pub fn slope_modifiers(&self, attacker: PlayerId, tile: u32) -> (f64, f64) {
+        let mut buf = [0u32; 4];
+        let n = self.map.neighbors4(tile, &mut buf);
+        let Some(src) = buf[..n]
+            .iter()
+            .filter(|&&nb| self.owner[nb as usize] == attacker)
+            .map(|&nb| self.map.magnitude(nb))
+            .max()
+        else {
+            return (1.0, 1.0);
+        };
+        let delta = self.map.magnitude(tile) as f64 - src as f64;
+        if delta > 0.0 {
+            let loss = (1.0 + self.rules.uphill_loss_per_step * delta).min(2.0);
+            let speed = (1.0 + 0.5 * self.rules.uphill_loss_per_step * delta).min(1.5);
+            (loss, speed)
+        } else {
+            (
+                (1.0 + 0.6 * self.rules.uphill_loss_per_step * delta).max(0.75),
+                1.0,
+            )
+        }
     }
 
     pub fn shells(&self) -> &[Shell] {
@@ -392,6 +472,7 @@ impl Game {
         };
         self.rules.troop_cap(p.tiles, p.kind)
             + self.city_count(player) as f64 * self.rules.city_troop_cap
+            + self.site_count(player, SiteKind::Town) as f64 * self.rules.town_troop_cap
     }
 
     /// Doğma evresinde insan oyuncuyu verilen kareye yerleştirir ve oyunu başlatır.
@@ -562,7 +643,8 @@ impl Game {
             let income = match kind {
                 PlayerKind::Bot => self.rules.bot_gold_per_tick,
                 _ => self.rules.human_gold_per_tick,
-            } + self.port_count(id) as f64 * self.rules.port_gold_per_tick;
+            } + self.port_count(id) as f64 * self.rules.port_gold_per_tick
+                + self.site_count(id, SiteKind::Mine) as f64 * self.rules.mine_gold_per_tick;
             let p = &mut self.players[i];
             p.troops = (p.troops + growth * scale).min(cap);
             p.gold = (p.gold + income).min(self.rules.max_gold);
@@ -584,9 +666,7 @@ impl Game {
                 i += 1;
             } else {
                 let a = attacks.remove(i);
-                if a.troops > 0.0
-                    && self.player(a.attacker).is_some_and(|p| p.alive)
-                {
+                if a.troops > 0.0 && self.player(a.attacker).is_some_and(|p| p.alive) {
                     let cap = self.max_troops(a.attacker);
                     let p = &mut self.players[a.attacker as usize];
                     p.troops = (p.troops + a.troops).min(cap);
@@ -692,6 +772,31 @@ impl Game {
                 self.eliminate(old);
             }
         }
+        self.annex_enclosed_neutral(tile, new_owner);
+    }
+
+    /// Dört yanı da aynı oyuncunun olan tek tarafsız kare o oyuncuya katılır.
+    /// Saldırının askeri biterken içeride kalan boşluklar böylece kapanır.
+    fn annex_enclosed_neutral(&mut self, tile: u32, player: PlayerId) {
+        if player == NO_PLAYER {
+            return;
+        }
+        let mut buf = [0u32; 4];
+        let n = self.map.neighbors4(tile, &mut buf);
+        for &nb in &buf[..n] {
+            if self.owner[nb as usize] != NO_PLAYER || !self.is_conquerable(nb) {
+                continue;
+            }
+            let mut nb_buf = [0u32; 4];
+            let m = self.map.neighbors4(nb, &mut nb_buf);
+            if m == 4
+                && nb_buf[..m]
+                    .iter()
+                    .all(|&x| self.owner[x as usize] == player)
+            {
+                self.set_owner(nb, player);
+            }
+        }
     }
 
     fn set_owner(&mut self, tile: u32, new_owner: PlayerId) {
@@ -757,6 +862,19 @@ impl Game {
         target: Option<PlayerId>,
         ratio: f64,
     ) -> Result<(), ActionError> {
+        self.attack_toward(attacker, target, ratio, None)
+    }
+
+    /// Hedefli saldırı: `focus` verilirse cephe o kareye doğru kama gibi
+    /// ilerler; odağa uzak kanatlar geride kalır. Süren saldırıya eklenirse
+    /// odak güncellenir.
+    pub fn attack_toward(
+        &mut self,
+        attacker: PlayerId,
+        target: Option<PlayerId>,
+        ratio: f64,
+        focus: Option<u32>,
+    ) -> Result<(), ActionError> {
         if self.phase != GamePhase::Playing {
             return Err(ActionError::NotPlaying);
         }
@@ -777,16 +895,23 @@ impl Game {
         if send < 100.0 {
             return Err(ActionError::NotEnoughTroops);
         }
-        if let Some(a) = self
+        if let Some(idx) = self
             .attacks
-            .iter_mut()
-            .find(|a| a.attacker == attacker && a.target == target)
+            .iter()
+            .position(|a| a.attacker == attacker && a.target == target)
         {
-            a.troops += send;
+            let mut attacks = std::mem::take(&mut self.attacks);
+            attacks[idx].troops += send;
+            if focus.is_some() && attacks[idx].focus != focus {
+                attacks[idx].focus = focus;
+                attacks[idx].refresh(self);
+            }
+            self.attacks = attacks;
             self.players[attacker as usize].troops -= send;
             return Ok(());
         }
         let mut a = Attack::new(attacker, target, send);
+        a.focus = focus;
         a.refresh(self);
         if !a.has_front() {
             return Err(ActionError::NoBorder);
@@ -837,7 +962,7 @@ impl Game {
         {
             return Err(ActionError::NotShore);
         }
-        if self.unit_at_tile(tile) {
+        if self.unit_at_tile(tile) || self.site_at(tile).is_some() {
             return Err(ActionError::Occupied);
         }
         let limit = match what {
@@ -909,7 +1034,7 @@ impl Game {
         self.rng.shuffle(&mut candidates);
         candidates.truncate(400);
         for t in candidates {
-            if self.unit_at_tile(t) {
+            if self.unit_at_tile(t) || self.site_at(t).is_some() {
                 continue;
             }
             let x = self.map.x(t) as i64;
@@ -982,12 +1107,14 @@ impl Game {
         let mut tile_cost = tile_cost0;
 
         let defender = a.target;
-        if let Some(d) = defender
-            && self.active_defense_post_near(tile, d)
-        {
-            mag *= self.rules.defense_post_defense_bonus;
-            tile_cost *= self.rules.defense_post_speed_bonus;
+        if let Some(d) = defender {
+            let (loss, speed) = self.defense_modifiers(tile, d);
+            mag *= loss;
+            tile_cost *= speed;
         }
+        let (slope_loss, slope_speed) = self.slope_modifiers(a.attacker, tile);
+        mag *= slope_loss;
+        tile_cost *= slope_speed;
 
         let atk_tiles = self.players[a.attacker as usize].tiles;
         let atk_kind = self.players[a.attacker as usize].kind;
@@ -1029,6 +1156,58 @@ impl Game {
         (atk_loss, def_loss, frac)
     }
 
+    /// `target`'ın elindeki (None: sahipsiz) ve oyuncunun toprağına yaklaşık
+    /// `max_dist` kareden yakın en yakın stratejik nokta.
+    ///
+    /// Her noktanın çevresi 4 karelik ızgarayla taranır; maliyet imparatorluğun
+    /// büyüklüğünden bağımsızdır (nokta başına en çok ~900 okuma) ve sonuç
+    /// sıralamaya bağlı değildir.
+    pub fn nearest_site_for(
+        &self,
+        player: PlayerId,
+        target: Option<PlayerId>,
+        max_dist: u32,
+    ) -> Option<u32> {
+        const STEP: usize = 4;
+        let want = target.unwrap_or(NO_PLAYER);
+        let r = max_dist as i64;
+        let (w, h) = (self.map.width() as i64, self.map.height() as i64);
+        let mut best: Option<(i64, u32)> = None;
+        for s in &self.sites {
+            if self.owner[s.tile as usize] != want {
+                continue;
+            }
+            let sx = self.map.x(s.tile) as i64;
+            let sy = self.map.y(s.tile) as i64;
+            let mut d_min: Option<i64> = None;
+            for dy in (-r..=r).step_by(STEP) {
+                let y = sy + dy;
+                if y < 0 || y >= h {
+                    continue;
+                }
+                for dx in (-r..=r).step_by(STEP) {
+                    let x = sx + dx;
+                    if x < 0 || x >= w {
+                        continue;
+                    }
+                    let d = dx * dx + dy * dy;
+                    if d > r * r || d_min.is_some_and(|m| d >= m) {
+                        continue;
+                    }
+                    if self.owner[(y * w + x) as usize] == player {
+                        d_min = Some(d);
+                    }
+                }
+            }
+            if let Some(d) = d_min
+                && best.is_none_or(|(bd, bt)| (d, s.tile) < (bd, bt))
+            {
+                best = Some((d, s.tile));
+            }
+        }
+        best.map(|(_, t)| t)
+    }
+
     /// Yapay zekâ için: sınırdaki düşman oyuncular ve temas kareleri.
     pub fn enemy_contacts(&self, player: PlayerId) -> Vec<(PlayerId, u32)> {
         let mut buf = [0u32; 4];
@@ -1052,4 +1231,3 @@ impl Game {
 fn sigmoid(x: f64, steepness: f64, midpoint: f64) -> f64 {
     1.0 / (1.0 + (-steepness * (x - midpoint)).exp())
 }
-

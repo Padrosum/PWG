@@ -49,11 +49,19 @@ fn think_player(game: &mut Game, id: PlayerId, kind: PlayerKind) {
             continue;
         }
         seen.push(other);
-        let Some(o) = game.player(other) else { continue };
+        let Some(o) = game.player(other) else {
+            continue;
+        };
         if o.is_immune(game.tick) {
             continue;
         }
-        let strength = o.troops / troops.max(1.0);
+        // Elinde yakın bir stratejik nokta olan komşu daha cazip hedeftir.
+        let lure = if game.nearest_site_for(id, Some(other), 60).is_some() {
+            0.8
+        } else {
+            1.0
+        };
+        let strength = o.troops / troops.max(1.0) * lure;
         if best.is_none_or(|(_, s)| strength < s) {
             best = Some((other, strength));
         }
@@ -61,14 +69,21 @@ fn think_player(game: &mut Game, id: PlayerId, kind: PlayerKind) {
 
     let roll = game.rng.below(100);
     let ratio = if kind == PlayerKind::Bot { 0.15 } else { 0.25 };
-    let neutral_first = game.attack_with_ratio(id, None, ratio).is_ok();
+    // Sahipsiz bir maden, kale ya da kasaba yakınsa yayılma ona yönelir.
+    let neutral_focus = if kind == PlayerKind::Nation {
+        game.nearest_site_for(id, None, 80)
+    } else {
+        None
+    };
+    let neutral_first = game.attack_toward(id, None, ratio, neutral_focus).is_ok();
     if neutral_first && roll < 70 {
         return;
     }
     if let Some((target, strength)) = best {
         let eager = if kind == PlayerKind::Nation { 0.9 } else { 0.5 };
         if strength < eager || roll < 8 {
-            let _ = game.attack_with_ratio(id, Some(target), ratio + 0.1);
+            let focus = game.nearest_site_for(id, Some(target), 60);
+            let _ = game.attack_toward(id, Some(target), ratio + 0.1, focus);
             return;
         }
     }

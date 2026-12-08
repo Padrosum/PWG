@@ -10,6 +10,7 @@ mod game;
 mod naval;
 mod player;
 mod rng;
+mod site;
 mod unit;
 
 pub use attack::Attack;
@@ -18,6 +19,7 @@ pub use game::{ActionError, Game, GamePhase, GameStats, TickReport};
 pub use naval::{Shell, Ship, ShipKind};
 pub use player::{Player, PlayerKind};
 pub use rng::Pcg32;
+pub use site::{Site, SiteKind};
 pub use unit::{Buildable, Unit, UnitKind, warship_gold_cost};
 
 pub type PlayerId = u16;

@@ -187,10 +187,14 @@ fn port_requires_shore_and_enables_warship() {
         Err(pbattle_core::ActionError::NotShore)
     );
     // Liman yokken savaş gemisi üretilemez.
-    assert_eq!(g.build_warship(0, strait), Err(pbattle_core::ActionError::NoPort));
+    assert_eq!(
+        g.build_warship(0, strait),
+        Err(pbattle_core::ActionError::NoPort)
+    );
 
     // Kıyıya liman kur ve tamamlanmasını bekle.
-    g.build_at(0, pbattle_core::Buildable::Port, west_shore).unwrap();
+    g.build_at(0, pbattle_core::Buildable::Port, west_shore)
+        .unwrap();
     for _ in 0..35 {
         g.tick();
     }
@@ -235,7 +239,10 @@ fn transport_lands_across_water_and_conquers_island() {
         .flat_map(|y| (62..88).map(move |x| (x, y)))
         .filter(|&(x, y)| g.owner_at(g.map.idx(x, y)) == Some(0))
         .count();
-    assert!(east_owned > 10, "çıkarma sonrası doğu adasında {east_owned} kare alındı");
+    assert!(
+        east_owned > 10,
+        "çıkarma sonrası doğu adasında {east_owned} kare alındı"
+    );
 }
 
 #[test]
@@ -299,7 +306,8 @@ fn warship_sinks_enemy_transport_and_gains_veterancy() {
     g.player_mut(0).unwrap().immunity_until = 0;
     g.player_mut(1).unwrap().immunity_until = 0;
 
-    g.build_at(0, pbattle_core::Buildable::Port, west_shore).unwrap();
+    g.build_at(0, pbattle_core::Buildable::Port, west_shore)
+        .unwrap();
     for _ in 0..35 {
         g.tick();
     }
@@ -353,7 +361,8 @@ fn naval_simulation_is_deterministic() {
         g.player_mut(1).unwrap().troops = 80_000.0;
         g.player_mut(0).unwrap().immunity_until = 0;
         g.player_mut(1).unwrap().immunity_until = 0;
-        g.build_at(0, pbattle_core::Buildable::Port, west_shore).unwrap();
+        g.build_at(0, pbattle_core::Buildable::Port, west_shore)
+            .unwrap();
         for _ in 0..35 {
             g.tick();
         }
@@ -375,4 +384,209 @@ fn naval_simulation_is_deterministic() {
         assert_eq!(sa.hp.to_bits(), sb.hp.to_bits());
         assert_eq!(sa.kills(), sb.kills());
     }
+}
+
+// --- Stratejik noktalar, yükseklik ve hedefli saldırı ---
+
+use pbattle_core::SiteKind;
+use pbattle_map::{LAND_BIT, Terrain};
+
+fn site_game(seed: u64) -> Game {
+    let map = Map::generate(seed, 512, 320, 0.5).unwrap();
+    Game::new(map, "Oyuncu".into(), 3, 0, Rules::default(), seed)
+}
+
+#[test]
+fn sites_are_deterministic_and_fit_terrain() {
+    let a = site_game(31);
+    let b = site_game(31);
+    let tiles = |g: &Game| {
+        g.sites()
+            .iter()
+            .map(|s| (s.kind, s.tile))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(tiles(&a), tiles(&b));
+    assert!(
+        SiteKind::ALL
+            .iter()
+            .all(|k| a.sites().iter().any(|s| s.kind == *k))
+    );
+    for s in a.sites() {
+        assert!(a.is_conquerable(s.tile));
+        match s.kind {
+            SiteKind::Mine => assert!(a.map.magnitude(s.tile) >= 12),
+            SiteKind::Town => assert_eq!(a.map.terrain(s.tile), Terrain::Plains),
+            SiteKind::Fort => assert!(a.map.magnitude(s.tile) >= 10),
+        }
+    }
+}
+
+#[test]
+fn captured_sites_pay_out() {
+    let mut g = site_game(32);
+    spawn_now(&mut g);
+    let mine = g
+        .sites()
+        .iter()
+        .find(|s| s.kind == SiteKind::Mine)
+        .unwrap()
+        .tile;
+    let town = g
+        .sites()
+        .iter()
+        .find(|s| s.kind == SiteKind::Town)
+        .unwrap()
+        .tile;
+    let fort = g
+        .sites()
+        .iter()
+        .find(|s| s.kind == SiteKind::Fort)
+        .unwrap()
+        .tile;
+
+    g.tick();
+    let g0 = g.player(0).unwrap().gold;
+    g.tick();
+    let base_income = g.player(0).unwrap().gold - g0;
+    let cap_before = g.max_troops(0);
+
+    for t in [mine, town, fort] {
+        g.conquer(t, 0);
+    }
+    let g1 = g.player(0).unwrap().gold;
+    g.tick();
+    let income = g.player(0).unwrap().gold - g1;
+    assert!((income - base_income - g.rules.mine_gold_per_tick).abs() < 1e-6);
+    assert!(g.max_troops(0) - cap_before >= g.rules.town_troop_cap - 1.0);
+    let (loss, speed) = g.defense_modifiers(fort, 0);
+    assert_eq!(
+        (loss, speed),
+        (g.rules.fort_defense_bonus, g.rules.fort_speed_bonus)
+    );
+    let far = g.defense_modifiers(fort, 1);
+    assert_eq!(far, (1.0, 1.0));
+}
+
+fn flat_game(w: u32, h: u32, mag: impl Fn(u32, u32) -> u8) -> Game {
+    let mut data = vec![0u8; (w * h) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            data[(y * w + x) as usize] = LAND_BIT | mag(x, y);
+        }
+    }
+    let map = Map::from_terrain(w, h, data).unwrap();
+    let mut g = Game::new(map, "Oyuncu".into(), 1, 0, Rules::default(), 7);
+    g.phase = GamePhase::Playing;
+    g
+}
+
+#[test]
+fn uphill_attacks_cost_more_than_downhill() {
+    let mut g = flat_game(20, 3, |x, _| if x < 10 { 0 } else { 25 });
+    for y in 0..3 {
+        for x in 0..10 {
+            let t = g.map.idx(x, y);
+            g.conquer(t, 0);
+        }
+        for x in 10..20 {
+            let t = g.map.idx(x, y);
+            g.conquer(t, 1);
+        }
+    }
+    let (up, up_speed) = g.slope_modifiers(0, g.map.idx(10, 1));
+    let (down, _) = g.slope_modifiers(1, g.map.idx(9, 1));
+    assert!(up > 1.5 && up_speed > 1.0, "yokuş yukarı {up}");
+    assert!(down < 1.0, "yokuş aşağı {down}");
+    let (level, _) = g.slope_modifiers(0, g.map.idx(9, 1));
+    assert_eq!(level, 1.0, "kendi karesi içi düz");
+}
+
+fn wedge_game(fy: u32) -> (Game, u32) {
+    let mut g = flat_game(160, 60, |_, _| 2);
+    for y in 0..60 {
+        for x in 0..2 {
+            let t = g.map.idx(x, y);
+            g.conquer(t, 0);
+        }
+    }
+    g.player_mut(0).unwrap().troops = 400_000.0;
+    let f = g.map.idx(150, fy);
+    (g, f)
+}
+
+fn closest_to(g: &Game, f: u32) -> f64 {
+    let (fx, fy) = (g.map.x(f) as f64, g.map.y(f) as f64);
+    g.tiles_of(0)
+        .map(|t| ((g.map.x(t) as f64 - fx).powi(2) + (g.map.y(t) as f64 - fy).powi(2)).sqrt())
+        .fold(f64::MAX, f64::min)
+}
+
+#[test]
+fn focused_attack_closes_in_on_its_target() {
+    // Aynı asker, aynı süre: odaklı cephe hedefe belirgin biçimde daha çok
+    // yaklaşmalı; odak kuzeyde de güneyde de aynı işlemeli.
+    for fy in [5, 55] {
+        let run = |focus: bool| {
+            let (mut g, f) = wedge_game(fy);
+            g.attack_toward(0, None, 0.5, focus.then_some(f)).unwrap();
+            for _ in 0..100 {
+                g.tick();
+            }
+            closest_to(&g, f)
+        };
+        let with = run(true);
+        let without = run(false);
+        assert!(
+            with < without * 0.6,
+            "odak y={fy}: odaklı {with:.0}, odaksız {without:.0}"
+        );
+    }
+}
+
+#[test]
+fn focused_attack_is_a_wedge_not_a_needle() {
+    // Cephe tick başına en çok bir katman ilerler: 20 tickte uç 20 kareden
+    // fazla ilerleyemez ve uç kalın kalır.
+    let (mut g, f) = wedge_game(30);
+    g.attack_toward(0, None, 1.0, Some(f)).unwrap();
+    for _ in 0..20 {
+        g.tick();
+    }
+    let reach = (0..160u32)
+        .rev()
+        .find(|&x| (0..60).any(|y| g.owner_at(g.map.idx(x, y)) == Some(0)))
+        .unwrap();
+    assert!(reach <= 2 + 20, "uç {reach}. sütunda");
+    let tip_width = (0..60)
+        .filter(|&y| g.owner_at(g.map.idx(reach - 3, y)) == Some(0))
+        .count();
+    assert!(
+        tip_width >= 4,
+        "ucun 3 kare gerisi yalnız {tip_width} kare eninde"
+    );
+}
+
+#[test]
+fn finished_attack_leaves_no_holes() {
+    let (mut g, f) = wedge_game(30);
+    g.attack_toward(0, None, 0.1, Some(f)).unwrap();
+    for _ in 0..600 {
+        g.tick();
+    }
+    assert!(
+        g.attacks().is_empty(),
+        "saldırı askeri tükenip bitmeli: {} kare, {:?} asker kaldı",
+        g.player(0).unwrap().tiles,
+        g.attacks().first().map(|a| a.troops)
+    );
+    let mut buf = [0u32; 4];
+    let holes = (0..g.map.len() as u32)
+        .filter(|&t| g.owner_at(t).is_none())
+        .filter(|&t| {
+            let n = g.map.neighbors4(t, &mut buf);
+            buf[..n].iter().all(|&b| g.owner_at(b) == Some(0))
+        })
+        .count();
+    assert_eq!(holes, 0, "kuşatılmış boş kare kaldı");
 }

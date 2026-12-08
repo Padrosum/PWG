@@ -23,7 +23,11 @@ fn nations_expand_and_fill_the_map() {
     let g = run(11, 1800); // 3 dakika
     let stats = g.stats();
     let owned = stats.owned_tiles as f64 / stats.land_tiles as f64;
-    assert!(owned > 0.5, "3 dakikada kara yalnızca %{:.0} doldu", owned * 100.0);
+    assert!(
+        owned > 0.5,
+        "3 dakikada kara yalnızca %{:.0} doldu",
+        owned * 100.0
+    );
     let grown = g.players().iter().filter(|p| p.tiles > 2_000).count();
     assert!(grown >= 4, "yalnızca {grown} ulus büyüdü");
 }
@@ -62,7 +66,12 @@ fn ai_builds_ports_warships_and_invades_across_sea() {
         }
     }
     let map = Map::from_terrain(w, h, data).unwrap();
-    let mut g = Game::new(map, "Oyuncu".into(), 1, 0, Rules::default(), 77);
+    // Zafer eşiği kapalı: yapay zekâ adayı hızla alıp oyunu erken bitirmesin.
+    let rules = Rules {
+        win_land_ratio: 2.0,
+        ..Rules::default()
+    };
+    let mut g = Game::new(map, "Oyuncu".into(), 1, 0, rules, 77);
     // İnsan oyuncu batı adasının kuzeyinde, AI güneyinde olsun; sonra AI'a batı adasını ve altın verelim.
     g.spawn_human(g.map.idx(18, 18)).unwrap();
     for y in 26..68 {
@@ -74,6 +83,8 @@ fn ai_builds_ports_warships_and_invades_across_sea() {
     g.player_mut(1).unwrap().gold = 3_000_000.0;
     g.player_mut(1).unwrap().troops = 120_000.0;
     g.player_mut(1).unwrap().built_cities = 1;
+    // Test deniz davranışını ölçer: insan oyuncu elenip oyunu erken bitirmesin.
+    g.player_mut(0).unwrap().immunity_until = u64::MAX;
 
     let mut saw_warship = false;
     let mut saw_port = false;
