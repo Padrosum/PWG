@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use glam::Vec2;
 use pbattle_core::{
-    ActionError, Buildable, Difficulty, Game, GamePhase, PlayerId, Rules, Ship, UnitKind,
+    ActionError, Buildable, Difficulty, Game, GamePhase, PlayerId, Rules, Ship, SiteKind, UnitKind,
 };
 use pbattle_map::{Map, Terrain};
 use pbattle_render::{Camera, MapRenderer};
@@ -127,14 +127,20 @@ impl State {
 
     fn start(&mut self, ui: &AppWindow) {
         let hud = ui.global::<Hud>();
-        let Some(map) = self.preview.clone() else { return };
+        let Some(map) = self.preview.clone() else {
+            return;
+        };
         let rules = Rules {
             difficulty: [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard]
                 [hud.get_difficulty().clamp(0, 2) as usize],
             ..Rules::default()
         };
         let name = hud.get_name().trim().to_string();
-        let name = if name.is_empty() { "Komutan".into() } else { name };
+        let name = if name.is_empty() {
+            "Komutan".into()
+        } else {
+            name
+        };
         let game = Game::new(
             map,
             name,
@@ -241,7 +247,9 @@ impl State {
             }
             self.selected_ship = None;
         }
-        let Some(game) = self.game.as_mut() else { return };
+        let Some(game) = self.game.as_mut() else {
+            return;
+        };
         let result = match game.phase {
             GamePhase::Over => return,
             GamePhase::Spawn => {
@@ -298,12 +306,13 @@ impl State {
                     if owner == Some(game.human) {
                         return;
                     }
-                    match game.attack_with_ratio(game.human, owner, ratio) {
-                        Err(ActionError::NoBorder) => game
-                            .launch_transport(game.human, tile, ratio)
-                            .map(|id| {
+                    // Tıklanan kare saldırının odağı olur: cephe oraya doğru ilerler.
+                    match game.attack_toward(game.human, owner, ratio, Some(tile)) {
+                        Err(ActionError::NoBorder) => {
+                            game.launch_transport(game.human, tile, ratio).map(|id| {
                                 self.selected_ship = Some(id);
-                            }),
+                            })
+                        }
                         other => other,
                     }
                 }
@@ -364,7 +373,9 @@ impl State {
         self.last = now;
         let hud = ui.global::<Hud>();
         let blocked = self.paused || hud.get_pause_menu() || hud.get_help();
-        let Some(game) = self.game.as_mut() else { return };
+        let Some(game) = self.game.as_mut() else {
+            return;
+        };
         if blocked || game.phase == GamePhase::Over {
             return;
         }
@@ -394,7 +405,9 @@ impl State {
     fn render(&mut self, ui: &AppWindow) {
         let size = ui.window().size();
         self.camera.viewport = Vec2::new(size.width as f32, size.height as f32);
-        let Some(renderer) = self.renderer.as_mut() else { return };
+        let Some(renderer) = self.renderer.as_mut() else {
+            return;
+        };
         let map = self.game.as_ref().map(|g| &g.map).or(self.preview.as_ref());
         let Some(map) = map else { return };
         if self.map_dirty {
@@ -418,12 +431,12 @@ impl State {
             None => (None, u16::MAX),
         };
         self.camera.clamp();
-        if let Some(tex) = self
-            .renderer
-            .as_mut()
-            .unwrap()
-            .render(&self.camera, (size.width, size.height), hover, me)
-        {
+        if let Some(tex) = self.renderer.as_mut().unwrap().render(
+            &self.camera,
+            (size.width, size.height),
+            hover,
+            me,
+        ) {
             match Image::try_from(tex) {
                 Ok(img) => ui.global::<Hud>().set_map_image(img),
                 Err(e) => eprintln!("harita dokusu arayüze verilemedi: {e:?}"),
@@ -554,17 +567,14 @@ impl State {
         hud.set_post_cost(fmt(post_cost).into());
         hud.set_port_cost(fmt(port_cost).into());
         hud.set_warship_cost(fmt(warship_cost).into());
-        hud.set_city_ok(
-            playing && me.gold >= city_cost && me.built_cities < game.rules.max_cities,
-        );
+        hud.set_city_ok(playing && me.gold >= city_cost && me.built_cities < game.rules.max_cities);
         hud.set_post_ok(
-            playing && me.gold >= post_cost && me.built_defense_posts < game.rules.max_defense_posts,
+            playing
+                && me.gold >= post_cost
+                && me.built_defense_posts < game.rules.max_defense_posts,
         );
         hud.set_port_ok(
-            playing
-                && has_shore
-                && me.gold >= port_cost
-                && me.built_ports < game.rules.max_ports,
+            playing && has_shore && me.gold >= port_cost && me.built_ports < game.rules.max_ports,
         );
         hud.set_warship_ok(
             playing
@@ -645,6 +655,52 @@ impl State {
             .collect();
         hud.set_markers(ModelRc::new(VecModel::from(markers)));
 
+        // Stratejik noktalar ve oyuncunun elindekiler.
+        hud.set_site_mines(game.site_count(game.human, SiteKind::Mine) as i32);
+        hud.set_site_forts(game.site_count(game.human, SiteKind::Fort) as i32);
+        hud.set_site_towns(game.site_count(game.human, SiteKind::Town) as i32);
+        let site_size = (ppt * 3.2).clamp(10.0, 26.0);
+        let sites: Vec<SiteMarker> = game
+            .sites()
+            .iter()
+            .filter_map(|st| {
+                let world = Vec2::new(game.map.x(st.tile) as f32, game.map.y(st.tile) as f32) + 0.5;
+                let at = self.camera.world_to_screen(world) / scale;
+                if at.x < -30.0 || at.y < -30.0 || at.x > vp.x + 30.0 || at.y > vp.y + 30.0 {
+                    return None;
+                }
+                let owner = game.owner_at(st.tile);
+                Some(SiteMarker {
+                    x: at.x,
+                    y: at.y,
+                    size: site_size,
+                    kind: match st.kind {
+                        SiteKind::Mine => 0,
+                        SiteKind::Fort => 1,
+                        SiteKind::Town => 2,
+                    },
+                    fill: owner
+                        .and_then(|o| game.player(o))
+                        .map_or(Color::from_rgb_u8(0xdd, 0xd5, 0xc1), |p| color(p.color)),
+                    mine: owner == Some(game.human),
+                })
+            })
+            .collect();
+        hud.set_sites(ModelRc::new(VecModel::from(sites)));
+
+        let focus_marks: Vec<Point> = game
+            .attacks()
+            .iter()
+            .filter(|a| a.attacker == game.human)
+            .filter_map(|a| a.focus)
+            .map(|f| {
+                let world = Vec2::new(game.map.x(f) as f32, game.map.y(f) as f32) + 0.5;
+                let at = self.camera.world_to_screen(world) / scale;
+                Point { x: at.x, y: at.y }
+            })
+            .collect();
+        hud.set_focus_marks(ModelRc::new(VecModel::from(focus_marks)));
+
         // Seçili gemi hayatta değilse seçimi temizle.
         if let Some(sid) = self.selected_ship
             && game.ship(sid).is_none()
@@ -719,9 +775,9 @@ impl State {
             hud.set_ship_retreating(ship.is_retreating());
             hud.set_ship_title(
                 if ship.is_warship() {
-                    "SAVAŞ GEMİSİ"
+                    "Savaş gemisi"
                 } else {
-                    "TAŞIMA GEMİSİ"
+                    "Taşıma gemisi"
                 }
                 .into(),
             );
@@ -735,7 +791,11 @@ impl State {
                 format!(
                     "{}{} · {} batırma · Menzil {:.0} · Hasar {:.0}",
                     Ship::veterancy_title(vet),
-                    if stars.is_empty() { String::new() } else { format!(" {stars}") },
+                    if stars.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" {stars}")
+                    },
                     ship.kills(),
                     ship.effective_range(&game.rules),
                     ship.effective_damage(&game.rules),
@@ -784,7 +844,11 @@ impl State {
                         for k in 1..=count {
                             let pt = prev + seg * (k as f32 / count as f32);
                             let sc = self.camera.world_to_screen(pt) / scale;
-                            if sc.x >= -10.0 && sc.y >= -10.0 && sc.x <= vp.x + 10.0 && sc.y <= vp.y + 10.0 {
+                            if sc.x >= -10.0
+                                && sc.y >= -10.0
+                                && sc.x <= vp.x + 10.0
+                                && sc.y <= vp.y + 10.0
+                            {
                                 route_dots.push(RouteDot {
                                     x: sc.x,
                                     y: sc.y,
@@ -824,7 +888,10 @@ impl State {
             let title = if s.is_warship() {
                 format!("Savaş gemisi · {}", owner_p.map_or("", |p| p.name.as_str()))
             } else {
-                format!("Taşıma gemisi · {}", owner_p.map_or("", |p| p.name.as_str()))
+                format!(
+                    "Taşıma gemisi · {}",
+                    owner_p.map_or("", |p| p.name.as_str())
+                )
             };
             let detail = if s.is_warship() {
                 format!(
@@ -840,11 +907,16 @@ impl State {
                     fmt(s.troops()),
                     s.hp.max(0.0),
                     s.max_hp,
-                    if s.is_retreating() { " · Geri çekiliyor" } else { "" }
+                    if s.is_retreating() {
+                        " · Geri çekiliyor"
+                    } else {
+                        ""
+                    }
                 )
             };
             hud.set_hover_title(title.into());
             hud.set_hover_detail(detail.into());
+            hud.set_hover_note("".into());
         } else {
             let hover = (!self.pointer.dragged)
                 .then(|| self.tile_at(self.pointer.pos))
@@ -855,17 +927,62 @@ impl State {
                 let pos = self.pointer.pos / scale;
                 hud.set_hover_x(pos.x);
                 hud.set_hover_y(pos.y);
-                let terrain = match game.map.terrain(t) {
+                let terrain_name = match game.map.terrain(t) {
                     Terrain::Highland => "Yayla",
                     Terrain::Mountain => "Dağ",
-                    Terrain::Impassable => "Geçilmez kaya",
+                    Terrain::Impassable => "Geçilmez zirve",
                     _ => "Ova",
+                };
+                let terrain = if game.map.is_impassable(t) {
+                    terrain_name.to_string()
+                } else {
+                    format!("{terrain_name} {}", game.map.magnitude(t))
                 };
                 let structure = game.unit_at(t).map(|u| match u.kind {
                     UnitKind::City => " · Şehir",
                     UnitKind::DefensePost => " · Savunma noktası",
                     UnitKind::Port => " · Liman",
                 });
+                let site = game.site_at(t).map(|st| match st.kind {
+                    SiteKind::Mine => format!(
+                        " · Altın madeni (+{:.0} altın/sn)",
+                        game.rules.mine_gold_per_tick * game.rules.tick_hz as f64
+                    ),
+                    SiteKind::Fort => format!(" · Kale ({} kare savunma)", game.rules.fort_range),
+                    SiteKind::Town => format!(
+                        " · Kasaba (+{} asker sınırı)",
+                        fmt(game.rules.town_troop_cap)
+                    ),
+                });
+                let terrain = format!("{terrain}{}", site.unwrap_or_default());
+
+                // Bu kareye benim saldırım nasıl işler: eğim ve savunma çarpanı.
+                let note = if game.phase == GamePhase::Playing
+                    && game.is_conquerable(t)
+                    && game.owner_at(t) != Some(game.human)
+                {
+                    let (slope, _) = game.slope_modifiers(game.human, t);
+                    let (def, _) = game
+                        .owner_at(t)
+                        .map_or((1.0, 1.0), |o| game.defense_modifiers(t, o));
+                    let mut parts = Vec::new();
+                    if slope > 1.01 {
+                        parts.push(format!("yokuş yukarı ×{slope:.1} kayıp"));
+                    } else if slope < 0.99 {
+                        parts.push(format!("yokuş aşağı ×{slope:.2} kayıp"));
+                    }
+                    if def > 1.01 {
+                        parts.push(format!("tahkimat ×{def:.0} kayıp"));
+                    }
+                    if parts.is_empty() {
+                        String::new()
+                    } else {
+                        format!("Saldırırsan: {}", parts.join(", "))
+                    }
+                } else {
+                    String::new()
+                };
+                hud.set_hover_note(note.into());
                 match game.owner_at(t).and_then(|o| game.player(o)) {
                     Some(p) => {
                         hud.set_hover_title(p.name.as_str().into());
@@ -925,7 +1042,10 @@ impl State {
             } else if !me.alive {
                 Some((
                     2,
-                    format!("{} sonra son toprağın da düştü. Savaş sensiz sürüyor.", clock(game.tick)),
+                    format!(
+                        "{} sonra son toprağın da düştü. Savaş sensiz sürüyor.",
+                        clock(game.tick)
+                    ),
                 ))
             } else {
                 None
@@ -962,7 +1082,9 @@ impl State {
                 }
             }
             _ => {
-                let Some((b, _)) = self.pointer.down.take() else { return };
+                let Some((b, _)) = self.pointer.down.take() else {
+                    return;
+                };
                 let dragged = std::mem::take(&mut self.pointer.dragged);
                 if dragged || b != button || self.game.is_none() {
                     return;
@@ -1083,7 +1205,13 @@ fn key(state: &mut State, ui: &AppWindow, text: &str) -> bool {
     match text.to_lowercase().as_str() {
         " " => state.paused = !state.paused,
         "1" | "2" | "3" => state.speed = text.parse().unwrap_or(1),
-        "c" => state.tool = if state.tool == Some(Tool::City) { None } else { Some(Tool::City) },
+        "c" => {
+            state.tool = if state.tool == Some(Tool::City) {
+                None
+            } else {
+                Some(Tool::City)
+            }
+        }
         "d" => {
             state.tool = if state.tool == Some(Tool::DefensePost) {
                 None
@@ -1091,7 +1219,13 @@ fn key(state: &mut State, ui: &AppWindow, text: &str) -> bool {
                 Some(Tool::DefensePost)
             }
         }
-        "p" => state.tool = if state.tool == Some(Tool::Port) { None } else { Some(Tool::Port) },
+        "p" => {
+            state.tool = if state.tool == Some(Tool::Port) {
+                None
+            } else {
+                Some(Tool::Port)
+            }
+        }
         "w" => {
             state.tool = if state.tool == Some(Tool::Warship) {
                 None
@@ -1141,7 +1275,11 @@ fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     {
         let mut s = state.borrow_mut();
-        if let Some(dir) = args.iter().position(|a| a == "--map").and_then(|i| args.get(i + 1)) {
+        if let Some(dir) = args
+            .iter()
+            .position(|a| a == "--map")
+            .and_then(|i| args.get(i + 1))
+        {
             s.preview = Some(Map::openfront(std::path::Path::new(dir))?);
             s.custom_map = true;
         }
@@ -1153,8 +1291,10 @@ fn main() -> anyhow::Result<()> {
     ui.window().set_rendering_notifier({
         let state = state.clone();
         move |rs, api| {
-            if let (slint::RenderingState::RenderingSetup, slint::GraphicsAPI::WGPU30 { device, queue, .. }) =
-                (rs, api)
+            if let (
+                slint::RenderingState::RenderingSetup,
+                slint::GraphicsAPI::WGPU30 { device, queue, .. },
+            ) = (rs, api)
             {
                 let mut s = state.borrow_mut();
                 s.renderer = Some(MapRenderer::new(device, queue));
@@ -1222,7 +1362,8 @@ fn main() -> anyhow::Result<()> {
     on!(on_scroll, |s, ui, dy, x, y| {
         let scale = ui.window().scale_factor();
         let steps = (dy / 40.0).clamp(-3.0, 3.0);
-        s.camera.zoom_at(1.2f32.powf(steps), Vec2::new(x, y) * scale);
+        s.camera
+            .zoom_at(1.2f32.powf(steps), Vec2::new(x, y) * scale);
     });
     on!(on_minimap_jump, |s, _ui, fx, fy| {
         if let Some(map) = s.map() {
@@ -1233,7 +1374,11 @@ fn main() -> anyhow::Result<()> {
     });
     on!(on_key, |s, ui, text| key(s, &ui, text.as_str()));
 
-    if let Some(path) = args.iter().position(|a| a == "--load").and_then(|i| args.get(i + 1)) {
+    if let Some(path) = args
+        .iter()
+        .position(|a| a == "--load")
+        .and_then(|i| args.get(i + 1))
+    {
         let text = std::fs::read_to_string(path)?;
         let game: Game = ron::from_str(&text)?;
         let mut s = state.borrow_mut();

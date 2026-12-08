@@ -10,3 +10,8 @@ pbattle-map.workspace = true
 bytemuck.workspace = true
 glam.workspace = true
 wgpu.workspace = true
+
+[dev-dependencies]
+pbattle-ai.workspace = true
+pollster = "0.4"
+png = "0.18"

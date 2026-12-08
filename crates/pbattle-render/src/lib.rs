@@ -275,7 +275,11 @@ impl MapRenderer {
         let bind_group = self.bind_group.as_ref()?;
         let (w, h) = (size.0.max(1), size.1.max(1));
         let mut fresh = None;
-        if self.target.as_ref().is_none_or(|t| t.width() != w || t.height() != h) {
+        if self
+            .target
+            .as_ref()
+            .is_none_or(|t| t.width() != w || t.height() != h)
+        {
             let t = self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("map-target"),
                 size: wgpu::Extent3d {
@@ -288,7 +292,8 @@ impl MapRenderer {
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba8Unorm,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             });
             self.target = Some(t.clone());
@@ -380,7 +385,11 @@ pub fn minimap_rgba(game: &pbattle_core::Game, max_w: u32) -> (Vec<u8>, u32, u32
                 if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 {
                     continue;
                 }
-                let c = if dx == 0 && dy == 0 { 0xf5f1e8 } else { owner_c };
+                let c = if dx == 0 && dy == 0 {
+                    0xf5f1e8
+                } else {
+                    owner_c
+                };
                 let idx = ((y as u32 * w + x as u32) * 4) as usize;
                 px[idx] = (c >> 16) as u8;
                 px[idx + 1] = (c >> 8) as u8;

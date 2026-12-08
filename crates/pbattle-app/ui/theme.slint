@@ -1,5 +1,7 @@
-// Görsel dil: harekât masası. Düz mürekkep paneller, kıl çizgileri, sıkışık
-// büyük harf etiketler, tek bir sinyal rengi. Yuvarlak kart, gölge, gradyan yok.
+// Görsel dil: harekât masası üstünde topografik pafta (bkz. DESIGN.md).
+// Düz mürekkep paneller, kıl çizgileri, tek sinyal rengi. Etiketler cümle
+// düzeninde ve harf aralıksız; büyük harf yalnız kelime işaretinde (PBATTLE).
+// Yuvarlak kart, gölge, gradyan, ışıma yok.
 
 import "./fonts/Barlow-Regular.ttf";
 import "./fonts/Barlow-Medium.ttf";
@@ -17,19 +19,43 @@ export global Theme {
     out property <color> accent: #e8572a;
     out property <color> accent-ink: #160803;
     out property <color> warn: #e8a33a;
+    out property <color> good: #5fa86a;
+    // Harita üstü işaretlerin kontur ve dolgu renkleri (saf beyaz/siyah değil).
+    out property <color> mark-light: #f2ede2;
+    out property <color> mark-dark: #15191d;
+    out property <color> neutral-site: #ddd5c1;
     out property <string> cond: "Barlow Condensed";
     out property <string> body: "Barlow";
     out property <length> gap: 8px;
 }
 
-// Küçük, büyük harf, aralıklı etiket.
-export component Caps inherits Text {
-    font-family: Theme.cond;
-    font-weight: 600;
-    font-size: 11px;
-    letter-spacing: 1.4px;
+// Küçük etiket: gövde yazısı, bir basamak küçük, cümle düzeni, aralıksız.
+export component Label inherits Text {
+    font-family: Theme.body;
+    font-weight: 500;
+    font-size: 12px;
     color: Theme.muted;
     vertical-alignment: center;
+}
+
+// Klavye tuşu ipucu: ince çerçeveli küçük kutu.
+export component Key inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Theme.faint;
+    width: max(18px, k.preferred-width + 8px);
+    height: 18px;
+    border-width: 1px;
+    border-color: root.tint.with-alpha(0.6);
+    border-radius: 2px;
+    k := Text {
+        text: root.text;
+        font-family: Theme.body;
+        font-weight: 500;
+        font-size: 11px;
+        color: root.tint;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
 }
 
 // Rakam ve değerler.
@@ -77,20 +103,16 @@ export component Btn inherits Rectangle {
             text: root.text;
             font-family: Theme.cond;
             font-weight: 600;
-            font-size: 14px;
-            letter-spacing: 1.2px;
+            font-size: 15px;
             vertical-alignment: center;
             horizontal-alignment: root.hint == "" ? center : left;
             horizontal-stretch: 1;
             color: root.primary ? Theme.accent-ink : root.enabled ? Theme.text : Theme.faint;
         }
-        if root.hint != "": Text {
+        if root.hint != "": Key {
+            y: (parent.height - self.height) / 2;
             text: root.hint;
-            font-family: Theme.cond;
-            font-size: 12px;
-            letter-spacing: 1px;
-            vertical-alignment: center;
-            color: root.primary ? Theme.accent-ink.with-alpha(0.6) : Theme.faint;
+            tint: root.primary ? Theme.accent-ink : Theme.faint;
         }
     }
 
@@ -118,8 +140,7 @@ export component Segmented inherits HorizontalLayout {
             text: o;
             font-family: Theme.cond;
             font-weight: 600;
-            font-size: 13px;
-            letter-spacing: 1px;
+            font-size: 14px;
             color: i == root.value ? Theme.text : Theme.muted;
         }
         seg-ta := TouchArea {
