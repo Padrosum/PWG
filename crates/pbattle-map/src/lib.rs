@@ -268,21 +268,72 @@ impl Map {
             }
         }
 
+        // Yükseklik: kıta gövdesi (e) ile sırt gürültüsünün karışımı. Sırt
+        // terimi her oktavda `(1-|2n-1|)^3` ile inceltilir, böylece dağlar leke
+        // değil uzun hatlar olur; düşük frekanslı kuşak maskesi onları birkaç
+        // sıradağa toplar. Sınıflar kara üzerindeki yüzdeliklerle atanır:
+        // ~%58 ova, ~%26 yayla, ~%13 dağ, ~%3 geçilmez zirve.
+        let ridges = Noise::new(seed ^ 0x7a3c_51d1);
+        let belts = Noise::new(seed ^ 0x0bad_cafe);
+        let gaps = Noise::new(seed ^ 0x5eed_9a55);
+        let ridge_scale = 0.010 * (1024.0 / wf.max(hf)).sqrt() * 2.0;
+        let belt_scale = 0.0045 * (1024.0 / wf.max(hf)).sqrt() * 2.0;
+
         let threshold = quantile(&heights, 1.0 - land_ratio);
+        let mut elev = vec![-1f32; n];
+        let mut gap_at = vec![false; n];
         for (i, &height) in heights.iter().enumerate() {
-            if height > threshold {
-                let e = ((height - threshold) / (1.0 - threshold + 1e-5)).clamp(0.0, 1.0);
-                let mag = if e > 0.86 {
-                    20 + (e * 10.0) as u8
-                } else if e > 0.62 {
-                    10 + ((e - 0.62) * 25.0) as u8
-                } else {
-                    1 + (e * 9.0) as u8
-                };
-                map.terrain[i] = LAND_BIT | mag.min(IMPASSABLE - 1);
-            } else {
-                map.terrain[i] = OCEAN_BIT;
+            if height <= threshold {
+                continue;
             }
+            let e = ((height - threshold) / (1.0 - threshold + 1e-5)).clamp(0.0, 1.0);
+            let fx = (i as u32 % width) as f32;
+            let fy = (i as u32 / width) as f32;
+            let mut r = 0.0;
+            let mut amp = 0.6;
+            let mut f = ridge_scale;
+            for _ in 0..3 {
+                let v = 1.0 - (2.0 * ridges.fbm(fx * f, fy * f, 2) - 1.0).abs();
+                r += v * v * v * amp;
+                amp *= 0.45;
+                f *= 2.1;
+            }
+            let belt = smoothstep(0.42, 0.62, belts.fbm(fx * belt_scale, fy * belt_scale, 3));
+            let inland = smoothstep(0.02, 0.22, e);
+            elev[i] = 0.40 * e + 0.60 * r * belt * inland;
+            gap_at[i] = gaps.fbm(fx * 0.03, fy * 0.03, 2) > 0.68;
+        }
+        let mut land_elev: Vec<f32> = elev
+            .iter()
+            .copied()
+            .filter(|&v| v >= 0.0)
+            .step_by(5)
+            .collect();
+        land_elev.sort_by(|a, b| a.total_cmp(b));
+        let q = |p: f32| -> f32 {
+            if land_elev.is_empty() {
+                return 1.0;
+            }
+            land_elev[((land_elev.len() - 1) as f32 * p) as usize]
+        };
+        let (q_high, q_mount, q_peak) = (q(0.58), q(0.84), q(0.97));
+        let band = |v: f32, lo: f32, hi: f32| ((v - lo) / (hi - lo + 1e-6)).clamp(0.0, 0.999);
+        for i in 0..n {
+            let v = elev[i];
+            if v < 0.0 {
+                map.terrain[i] = OCEAN_BIT;
+                continue;
+            }
+            let mag = if v >= q_peak && !gap_at[i] {
+                IMPASSABLE
+            } else if v >= q_mount {
+                20 + (band(v, q_mount, q_peak) * 10.0) as u8
+            } else if v >= q_high {
+                10 + (band(v, q_high, q_mount) * 10.0) as u8
+            } else {
+                (band(v, q(0.0), q_high) * 10.0) as u8
+            };
+            map.terrain[i] = LAND_BIT | mag;
         }
 
         // Denize açık sınırlar ve birkaç göl.
@@ -302,10 +353,143 @@ impl Map {
         }
 
         map.prune_tiny_islands();
+        map.carve_passes();
         map.mark_ocean_and_depth();
         map.recount();
         map.mark_shores();
         Ok(map)
+    }
+
+    /// Geçilmez zirvelerin bir kara parçasını kopuk ceplere bölmesini önler.
+    ///
+    /// Her kara parçasının en büyük geçilebilir bölgesinden 0-1 BFS yapılır:
+    /// geçilebilir kare 0, zirve karesi 1 maliyetlidir. Ulaşılan her kopuk cep
+    /// için en ucuz yol boyunca zirveler dağ karesine (geçit) indirilir. Böylece
+    /// sıradağlar cephe çizgisi olarak kalır ama hiçbir bölge kuşatılmış olmaz.
+    fn carve_passes(&mut self) {
+        const PASS_MAG: u8 = 24;
+        let len = self.terrain.len();
+        let passable =
+            |t: &[u8], i: usize| t[i] & LAND_BIT != 0 && t[i] & MAGNITUDE_MASK < IMPASSABLE;
+        if !(0..len).any(|i| self.terrain[i] & LAND_BIT != 0 && !passable(&self.terrain, i)) {
+            return;
+        }
+
+        // Geçilebilir bileşenler.
+        let mut comp = vec![u32::MAX; len];
+        let mut sizes: Vec<u32> = Vec::new();
+        let mut stack = Vec::new();
+        let mut buf = [0u32; 4];
+        for start in 0..len {
+            if !passable(&self.terrain, start) || comp[start] != u32::MAX {
+                continue;
+            }
+            let id = sizes.len() as u32;
+            comp[start] = id;
+            stack.push(start as u32);
+            let mut size = 0;
+            while let Some(i) = stack.pop() {
+                size += 1;
+                let n = self.neighbors4(i, &mut buf);
+                for &nb in &buf[..n] {
+                    if passable(&self.terrain, nb as usize) && comp[nb as usize] == u32::MAX {
+                        comp[nb as usize] = id;
+                        stack.push(nb);
+                    }
+                }
+            }
+            sizes.push(size);
+        }
+        if sizes.len() < 2 {
+            return;
+        }
+
+        // Kara parçaları; her parçanın en büyük geçilebilir bileşeni kök olur.
+        let mut mass = vec![u32::MAX; len];
+        let mut roots: Vec<u32> = Vec::new();
+        let mut next = 0u32;
+        for start in 0..len {
+            if self.terrain[start] & LAND_BIT == 0 || mass[start] != u32::MAX {
+                continue;
+            }
+            mass[start] = next;
+            stack.push(start as u32);
+            let mut best: Option<u32> = None;
+            while let Some(i) = stack.pop() {
+                let c = comp[i as usize];
+                if c != u32::MAX && best.is_none_or(|b| sizes[c as usize] > sizes[b as usize]) {
+                    best = Some(c);
+                }
+                let n = self.neighbors4(i, &mut buf);
+                for &nb in &buf[..n] {
+                    if self.terrain[nb as usize] & LAND_BIT != 0 && mass[nb as usize] == u32::MAX {
+                        mass[nb as usize] = next;
+                        stack.push(nb);
+                    }
+                }
+            }
+            if let Some(b) = best {
+                roots.push(b);
+            }
+            next += 1;
+        }
+        let mut is_root = vec![false; sizes.len()];
+        for &r in &roots {
+            is_root[r as usize] = true;
+        }
+
+        let mut dist = vec![u32::MAX; len];
+        let mut parent = vec![u32::MAX; len];
+        let mut dq = VecDeque::new();
+        for i in 0..len {
+            let c = comp[i];
+            if c != u32::MAX && is_root[c as usize] {
+                dist[i] = 0;
+                dq.push_back(i as u32);
+            }
+        }
+        while let Some(i) = dq.pop_front() {
+            let d = dist[i as usize];
+            let n = self.neighbors4(i, &mut buf);
+            for &nb in &buf[..n] {
+                let nbu = nb as usize;
+                if self.terrain[nbu] & LAND_BIT == 0 {
+                    continue;
+                }
+                let w = u32::from(!passable(&self.terrain, nbu));
+                if d + w < dist[nbu] {
+                    dist[nbu] = d + w;
+                    parent[nbu] = i;
+                    if w == 0 {
+                        dq.push_front(nb);
+                    } else {
+                        dq.push_back(nb);
+                    }
+                }
+            }
+        }
+
+        // Her kopuk bileşenin köke en yakın karesinden geriye doğru oy.
+        let mut entry: Vec<Option<u32>> = vec![None; sizes.len()];
+        for i in 0..len {
+            let c = comp[i];
+            if c == u32::MAX || is_root[c as usize] || dist[i] == u32::MAX {
+                continue;
+            }
+            if entry[c as usize].is_none_or(|e| dist[i] < dist[e as usize]) {
+                entry[c as usize] = Some(i as u32);
+            }
+        }
+        for e in entry.into_iter().flatten() {
+            let mut i = e;
+            while parent[i as usize] != u32::MAX && dist[i as usize] > 0 {
+                let t = &mut self.terrain[i as usize];
+                if *t & MAGNITUDE_MASK >= IMPASSABLE {
+                    *t = (*t & !MAGNITUDE_MASK) | PASS_MAG;
+                }
+                i = parent[i as usize];
+            }
+        }
     }
 
     /// Çok küçük adacıkları temizler; anakara ve oynanabilir büyüklükteki adaları
@@ -440,7 +624,6 @@ impl Map {
         let data = std::fs::read(dir.join("map.bin"))?;
         Self::from_terrain(width, height, data)
     }
-
 }
 
 fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
@@ -542,6 +725,58 @@ mod tests {
         let a = Map::generate(42, 128, 96, 0.4).unwrap();
         let b = Map::generate(42, 128, 96, 0.4).unwrap();
         assert_eq!(a.terrain, b.terrain);
+    }
+
+    #[test]
+    fn mountain_ranges_never_cut_off_land() {
+        let map = Map::generate(11, 512, 320, 0.5).unwrap();
+        assert!(map.impassable > 0, "sıradağ zirvesi üretilmeli");
+        assert!((0..map.len() as u32).any(|i| map.terrain(i) == Terrain::Mountain));
+        // Her kara parçasında geçilebilir kareler tek bileşen olmalı.
+        let mut seen = vec![false; map.len()];
+        let mut buf = [0u32; 4];
+        let mut masses_with_passable = 0;
+        let mut passable_comps = 0;
+        for start in 0..map.len() as u32 {
+            if !map.is_land(start) || map.is_impassable(start) || seen[start as usize] {
+                continue;
+            }
+            passable_comps += 1;
+            let mut stack = vec![start];
+            seen[start as usize] = true;
+            while let Some(i) = stack.pop() {
+                let n = map.neighbors4(i, &mut buf);
+                for &nb in &buf[..n] {
+                    if map.is_land(nb) && !map.is_impassable(nb) && !seen[nb as usize] {
+                        seen[nb as usize] = true;
+                        stack.push(nb);
+                    }
+                }
+            }
+        }
+        let mut mass_seen = vec![false; map.len()];
+        for start in 0..map.len() as u32 {
+            if !map.is_land(start) || mass_seen[start as usize] {
+                continue;
+            }
+            let mut any_passable = false;
+            let mut stack = vec![start];
+            mass_seen[start as usize] = true;
+            while let Some(i) = stack.pop() {
+                any_passable |= !map.is_impassable(i);
+                let n = map.neighbors4(i, &mut buf);
+                for &nb in &buf[..n] {
+                    if map.is_land(nb) && !mass_seen[nb as usize] {
+                        mass_seen[nb as usize] = true;
+                        stack.push(nb);
+                    }
+                }
+            }
+            if any_passable {
+                masses_with_passable += 1;
+            }
+        }
+        assert_eq!(passable_comps, masses_with_passable);
     }
 
     #[test]
