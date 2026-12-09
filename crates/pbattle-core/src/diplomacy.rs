@@ -87,6 +87,25 @@ pub enum DiploEvent {
         by: PlayerId,
         gold: f64,
     },
+    NukeLaunched {
+        owner: PlayerId,
+        kind: crate::NukeKind,
+        target: u32,
+        target_owner: Option<PlayerId>,
+    },
+    NukeIntercepted {
+        owner: PlayerId,
+        by: PlayerId,
+        kind: crate::NukeKind,
+        at: u32,
+    },
+    NukeHit {
+        owner: PlayerId,
+        kind: crate::NukeKind,
+        at: u32,
+        target_owner: Option<PlayerId>,
+        tiles: u32,
+    },
 }
 
 /// Bir oyuncunun ötekine karşı durumu (arayüz ve yapay zekâ için özet).
@@ -269,6 +288,50 @@ impl Game {
         }
     }
 
+    pub fn same_team(&self, a: PlayerId, b: PlayerId) -> bool {
+        let team = |p: PlayerId| self.player(p).and_then(|x| x.team);
+        a != b && team(a).is_some() && team(a) == team(b)
+    }
+
+    /// Takım modunda oyuncuları takımlara böler; takım arkadaşları süresiz
+    /// müttefiktir. İnsan 0. takımdadır; uluslar sırayla dağıtılır, kabileler
+    /// takımsız kalır.
+    pub(crate) fn form_teams(&mut self) {
+        if !self.rules.team_mode() {
+            return;
+        }
+        let n = self.rules.teams.min(4);
+        let mut next = 0u8;
+        let ids: Vec<(PlayerId, PlayerKind)> =
+            self.players().iter().map(|p| (p.id, p.kind)).collect();
+        for (id, kind) in &ids {
+            let team = match kind {
+                PlayerKind::Human => Some(0),
+                PlayerKind::Nation => {
+                    // İnsanın takımı insanı sayar: ilk ulus 1. takıma gider.
+                    next = (next + 1) % n;
+                    Some(next)
+                }
+                PlayerKind::Bot => None,
+            };
+            self.player_mut(*id).unwrap().team = team;
+        }
+        for (i, &(a, _)) in ids.iter().enumerate() {
+            for &(b, _) in &ids[i + 1..] {
+                if self.same_team(a, b) {
+                    self.diplo.alliances.push(Alliance {
+                        a,
+                        b,
+                        since: 0,
+                        until: u64::MAX,
+                    });
+                    self.diplo.shift(a, b, 40.0);
+                    self.diplo.shift(b, a, 40.0);
+                }
+            }
+        }
+    }
+
     /// Kabileler diplomasiye katılmaz.
     fn diplomat(&self, p: PlayerId) -> Result<(), ActionError> {
         match self.player(p) {
@@ -286,6 +349,12 @@ impl Game {
         }
         if from == to {
             return Err(ActionError::InvalidTarget);
+        }
+        if !self.rules.diplomacy {
+            return Err(ActionError::DiplomacyOff);
+        }
+        if self.rules.team_mode() {
+            return Err(ActionError::TeamMode);
         }
         self.diplomat(from)?;
         self.diplomat(to)?;
@@ -386,6 +455,9 @@ impl Game {
     /// İttifakı süresinden önce bozmak ihanettir: hain damgası, kurbanın ve
     /// herkesin tutumu düşer.
     pub fn betray(&mut self, traitor: PlayerId, victim: PlayerId) -> Result<(), ActionError> {
+        if self.same_team(traitor, victim) {
+            return Err(ActionError::Teammate);
+        }
         let pos = self
             .diplo
             .alliances

@@ -1,7 +1,7 @@
 //! Diplomasi ve ekonomi arayüzü: olay bildirimleri, diplomasi kartı, gelen
 //! teklif kartı, gelir dökümü ve kart eylemleri.
 
-use pbattle_core::{DiploEvent, Game, PlayerId, PlayerKind, Stance, opinion_word};
+use pbattle_core::{DiploEvent, Game, NukeKind, PlayerId, PlayerKind, Stance, opinion_word};
 use slint::{ModelRc, VecModel};
 
 use crate::{DiploLine, EconLine, Hud, clock, color, fmt};
@@ -83,6 +83,43 @@ pub fn event_message(game: &Game, e: DiploEvent) -> Option<String> {
             "Ablukada ticaret gemisi batırıldı: +{} altın",
             fmt(gold * 0.5)
         )),
+        DiploEvent::NukeLaunched {
+            owner,
+            kind,
+            target_owner,
+            ..
+        } if owner != me => Some(if target_owner == Some(me) {
+            format!(
+                "Nükleer saldırı: {} sana {} fırlattı",
+                name(game, owner),
+                kind.name()
+            )
+        } else {
+            let on = target_owner.map_or("tarafsız toprağa".to_string(), |t| {
+                format!("{} üstüne", name(game, t))
+            });
+            format!("{}, {on} {} fırlattı", name(game, owner), kind.name())
+        }),
+        DiploEvent::NukeIntercepted {
+            owner, by, kind, ..
+        } if owner == me || by == me => Some(if by == me {
+            format!("SAM rampan {} bombasını vurdu", name(game, owner))
+        } else {
+            format!("{} düşürüldü: {} SAM rampası", kind.name(), name(game, by))
+        }),
+        DiploEvent::NukeHit {
+            owner,
+            kind,
+            target_owner,
+            tiles,
+            ..
+        } if (owner == me || target_owner == Some(me)) && kind != NukeKind::Warhead => {
+            Some(if owner == me {
+                format!("{} düştü: {tiles} kare silindi", kind.name())
+            } else {
+                format!("{} vuruldun: {tiles} kare yok oldu", kind.name())
+            })
+        }
         _ => None,
     }
 }
@@ -133,7 +170,10 @@ pub fn sync(hud: &Hud, game: &Game, target: Option<PlayerId>) -> Option<PlayerId
 
     let stance = game.stance(me, t);
     let alliance = d.alliance(me, t);
+    let teammate = game.same_team(me, t);
+    hud.set_diplo_team(teammate);
     let mut status = match stance {
+        Stance::Allied if teammate => "Takım arkadaşı".into(),
         Stance::Allied => {
             let left = alliance.map_or(0, |a| a.until.saturating_sub(game.tick));
             format!("Müttefik, {} kaldı", clock(left))
@@ -231,6 +271,12 @@ pub fn sync(hud: &Hud, game: &Game, target: Option<PlayerId>) -> Option<PlayerId
     // Teklif düğmesinin durumu.
     let (label, can) = if tribe {
         ("İttifak yok".to_string(), false)
+    } else if teammate {
+        ("Takım arkadaşı".to_string(), false)
+    } else if game.rules.team_mode() {
+        ("Takım oyunu".to_string(), false)
+    } else if !game.rules.diplomacy {
+        ("Diplomasi kapalı".to_string(), false)
     } else if let Some(al) = alliance {
         let left = al.until.saturating_sub(game.tick);
         if d.request(me, t).is_some() {

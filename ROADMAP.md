@@ -32,22 +32,23 @@
 - [x] Dört zorluk (Acımasız eklendi), zorluğa bağlı yapay zekâ davranışı
 - [x] Ayarlar menüsü: ses, görüntü, oyun, yeni oyun kuralları; kalıcı dosya
 
-## v0.4 — stratejik silahlar
+## v0.4 — stratejik silahlar (tamam)
 
-- [ ] Füze silosu, atom bombası, hidrojen bombası, MIRV
-- [ ] SAM rampası ve önleme
-- [ ] Fallout: savunma çarpanı ve görsel
-- [ ] Nükleer yörünge çizimi, patlama halkaları
+- [x] Füze silosu, atom bombası, hidrojen bombası, MIRV
+- [x] SAM rampası ve önleme
+- [x] Fallout: saldırı kaybı ve süre çarpanı, haritada solgun yeşil tarama
+- [x] Nükleer yörünge çizimi, hedef ve patlama halkaları
+- [x] Yapay zekâ: tehdit altında SAM, zorluğa bağlı silo ve bomba (Normal atom, Zor hidrojen, Acımasız MIRV)
 
-## v0.5 — diplomasi ve ekonomi
+## v0.5 — diplomasi ve ekonomi (tamam)
 
 - [x] İttifak teklifi/kabulü, süre (5 dk), uzatma, ihanet cezası (hain damgası)
 - [x] Asker/altın bağışı, liman ticareti (ticaret gemileri), ambargo ve abluka
 - [x] Tutum: uluslar arası bakış; saldırı, ticaret, bağış, ihanetle değişir
 - [x] Yapay zekâ diplomasisi: teklif tartma, uzatma, müttefik arama, ambargo, yardım, zorluğa bağlı ihanet
 - [x] Gelir kalemleri: taban, toprak (√kare), liman, maden, nehir, ticaret; üst çubukta döküm
-- [ ] Ortak zafer ve takım modu
-- [ ] Diplomasi ayarları (ittifak süresi, ihanet bedeli) yeni oyun menüsünde
+- [x] Ortak zafer (sağ kalan herkes müttefikse) ve takım modu (2-4 takım, takım toprağı birlikte sayılır)
+- [x] Diplomasi ayarları yeni oyun menüsünde: diplomasi aç/kapa, takımlar, ortak zafer, ittifak süresi, ihanet bedeli
 
 ## v0.6 — haritalar ve dağıtım
 

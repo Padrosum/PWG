@@ -37,6 +37,15 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
   Uluslar birbirine bir tutumla bakar; saldırı, ticaret, bağış ve ihanet onu
   değiştirir. Yapay zekâ teklifleri buna, güç dengesine ve ortak düşmana göre
   tartar; Zor ve Acımasız uluslar zayıflayan müttefiki sırtından vurabilir.
+- **Takımlar ve ortak zafer:** 2-4 sabit takım (takım arkadaşı süresiz
+  müttefik, toprak birlikte sayılır); serbest oyunda sağ kalan herkes müttefikse
+  oyun ortak zaferle biter. Diplomasi, takımlar, ittifak süresi ve ihanet bedeli
+  yeni oyun ayarlarında.
+- **Stratejik silahlar:** füze silosu, atom ve hidrojen bombası, onlarca başlığa
+  bölünen MIRV; SAM rampası iniş evresindeki bombayı vurur. Patlama toprağı
+  tarafsızlaştırır, yapıları yıkar, orduyu eritir ve geride saldırıyı
+  pahalılaştıran serpinti bırakır. Yörünge yayı, hedef ve patlama halkaları
+  haritada görünür.
 - **Deniz savaşı:** kıyı yumuşatmalı deniz A*'sı, taşıma gemisiyle amfibi
   çıkarma ve geri çekilme, savaş gemisi devriyesi, topçu menzili, onarım ve
   gazilik rütbeleri.
@@ -73,10 +82,9 @@ Son sürüm **v0.5.0** ([sürüm notları](docs/surum-notlari/v0.5.0.md)).
 **v0.3** (arazi ve cephe) tamamlandı: sıradağlar, yükseklik avantajı,
 stratejik noktalar ve hedefli saldırı. **v0.2** ile gelenler: kara savaşı, genişleme, şehirler, savunma noktaları,
 limanlar, amfibi taşıma gemileri, devriye gezen savaş gemileri, yapay zekâ,
-zafer/elenme, kayıt ve Slint arayüzü çalışır. **v0.5**'in diplomasi ve ekonomi
-kısmı (ittifak, ihanet, bağış, ambargo, ticaret gemileri, gelir kalemleri) da
-geldi. Nükleer silahlar, ortak zafer ve harita paketleri
-[yol haritasında](ROADMAP.md).
+zafer/elenme, kayıt ve Slint arayüzü çalışır. **v0.5** (diplomasi, ekonomi,
+takımlar, ortak zafer) ve **v0.4** (stratejik silahlar) tamamlandı. Harita
+paketleri ve dağıtım [yol haritasında](ROADMAP.md).
 
 ## Derleme
 
@@ -129,6 +137,7 @@ Doğmak için haritada bir kara parçasına tıkla. Doğduktan sonra:
 | `Q` / `E` | Saldırı gücünü %5 azalt / artır |
 | `C` / `D` / `P` | Şehir / savunma noktası / liman inşa modu |
 | `W` / `T` / `R` | Savaş gemisi / deniz çıkarması / seçili taşımayı geri çek |
+| `S` / `A` / `N` | Füze silosu / SAM rampası / nükleer silah (yeniden basınca atom, hidrojen, MIRV, kapalı) |
 | `Boşluk` | Duraklat |
 | `1` `2` `3` | Oyun hızı |
 | `Tab` / `H` | Liderler tablosu / başlangıca odaklan |
@@ -162,6 +171,12 @@ dakika sürer, son dakikasında uzatılabilir; müttefike saldırılamaz, önce
 ittifakı bozmak gerekir ve bu ihanettir: 45 saniye hain sayılırsın, savunman
 yarıya iner, bütün ulusların gözünde düşersin.
 
+**Stratejik silahlar** için önce iç bölgeye **füze silosu** (`S`) kur; `N`
+atom, hidrojen ve MIRV arasında geçer, hedefe tıklamak en yakın hazır silodan
+fırlatır. Düşmanın silosu varsa korumak istediğin yere **SAM rampası** (`A`)
+kur: 70 kare içine inen atom ve hidrojen bombalarını vurur, MIRV'i durduramaz.
+Sana yönelen füzenin yayı ve hedef halkası kırmızı çizilir.
+
 Ordu üst sınırı bölge sayısıyla **ağır ağır** büyür (`2·(n^0.6·1000+50000)`),
 yani sadece toprak toplamak yetmez; şehir kurmak gerekir. Asker üretimi sınıra
 yaklaştıkça yavaşlar.
@@ -189,10 +204,11 @@ cargo clippy --workspace --all-targets
 Çekirdek, harita ve yapay zekâ testleri doğma, saldırı maliyeti, bina
 kuralları, deniz A*'sı ve bileşen kontrolü, amfibi çıkarma/geri çekilme, savaş
 gemisi gaziliği, ittifak/ihanet/bağış/ambargo, ticaret gemileri ve abluka,
-elenme, zafer ve aynı tohumun aynı durumu üretmesini kapsar.
+takımlar ve ortak zafer, silo/SAM/atom/hidrojen/MIRV ve serpinti, elenme, zafer ve aynı tohumun aynı durumu üretmesini kapsar.
 
 Diplomasi ve ekonomi ölçümü (olay sayıları, gelir kalemleri):
-`cargo run --release -p pbattle-ai --example diplo_lab -- <tohum> <dakika> <zorluk 0-3>`.
+`cargo run --release -p pbattle-ai --example diplo_lab -- <tohum> <dakika> <zorluk 0-3> [takım 0-4] [genişlik]`
+(nükleer fırlatma, önleme ve isabetleri de sayar).
 
 ## Lisans ve atıf
 

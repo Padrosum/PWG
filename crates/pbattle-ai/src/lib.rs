@@ -4,6 +4,7 @@
 use pbattle_core::{Buildable, Difficulty, Game, GamePhase, PlayerId, PlayerKind, UnitKind};
 
 mod diplomacy;
+mod nuclear;
 
 /// Zorluğun ulus davranışına etkisi. Asker ve büyüme çarpanları çekirdekte
 /// (`Difficulty`); burada yalnız karar verme biçimi değişir.
@@ -29,6 +30,8 @@ pub struct Profile {
     /// Müttefikin ordusu kendi ordusunun bu oranının altına düşerse ihanete
     /// açıktır. 0: asla ihanet etmez.
     pub treachery: f64,
+    /// Nükleer silah: 0 hiç, 1 atom, 2 + hidrojen, 3 + MIRV.
+    pub nukes: u8,
 }
 
 impl Profile {
@@ -45,6 +48,7 @@ impl Profile {
                 builds_posts: false,
                 human_bias: 1.25,
                 treachery: 0.0,
+                nukes: 0,
             },
             Difficulty::Normal => Self {
                 period: 4,
@@ -57,6 +61,7 @@ impl Profile {
                 builds_posts: true,
                 human_bias: 1.0,
                 treachery: 0.2,
+                nukes: 1,
             },
             Difficulty::Hard => Self {
                 period: 3,
@@ -69,6 +74,7 @@ impl Profile {
                 builds_posts: true,
                 human_bias: 0.9,
                 treachery: 0.3,
+                nukes: 2,
             },
             Difficulty::Brutal => Self {
                 period: 2,
@@ -81,6 +87,7 @@ impl Profile {
                 builds_posts: true,
                 human_bias: 0.75,
                 treachery: 0.45,
+                nukes: 3,
             },
         }
     }
@@ -98,6 +105,7 @@ impl Profile {
             builds_posts: false,
             human_bias: 1.0,
             treachery: 0.0,
+            nukes: 0,
         }
     }
 }
@@ -126,6 +134,10 @@ pub fn think(game: &mut Game) {
         // Diplomasi daha seyrek: 3 sn'de bir; kabileler katılmaz.
         if kind == PlayerKind::Nation && (game.tick + id as u64 * 3).is_multiple_of(30) {
             diplomacy::think(game, id, &prof);
+        }
+        // Stratejik silahlar 5 sn'de bir.
+        if kind == PlayerKind::Nation && (game.tick + id as u64 * 7).is_multiple_of(50) {
+            nuclear::think(game, id, &prof);
         }
     }
 }
@@ -284,6 +296,8 @@ fn build(
     ports: u32,
     prof: &Profile,
 ) {
+    // Nükleer birikimi bozmayan harcama: yalnız birikim üstündeki altın.
+    let gold = gold - nuclear::saving_for(game, id, prof);
     let city_cost = Buildable::City.gold_cost(cities);
     let post_cost = Buildable::DefensePost.gold_cost(posts);
     let port_cost = Buildable::Port.gold_cost(ports);

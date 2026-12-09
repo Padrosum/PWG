@@ -180,6 +180,94 @@ pub struct Rules {
     /// Haine saldıranın kayıp çarpanı (<1: hain zayıf savunur).
     #[serde(default = "d_traitor_defense")]
     pub traitor_defense_mult: f64,
+    /// Diplomasi açık mı (kapalıysa ittifak teklif edilemez).
+    #[serde(default = "d_true")]
+    pub diplomacy: bool,
+    /// Takım sayısı: 0 ya da 1 herkes tek başına; 2-4 sabit takımlar.
+    #[serde(default)]
+    pub teams: u8,
+    /// Ortak zafer: oyuncu ve müttefiklerinin toprağı birlikte sayılır.
+    #[serde(default = "d_true")]
+    pub coalition_win: bool,
+    /// Nükleer silahlar açık mı.
+    #[serde(default = "d_true")]
+    pub nukes: bool,
+    #[serde(default = "d_silo_build")]
+    pub silo_build_ticks: u32,
+    #[serde(default = "d_sam_build")]
+    pub sam_build_ticks: u32,
+    #[serde(default = "d_max_silos")]
+    pub max_silos: u32,
+    #[serde(default = "d_max_sams")]
+    pub max_sams: u32,
+    /// Silonun yeniden doldurma süresi.
+    #[serde(default = "d_silo_cd")]
+    pub silo_cooldown_ticks: u32,
+    #[serde(default = "d_sam_cd")]
+    pub sam_cooldown_ticks: u32,
+    /// SAM'in hedef noktasına menzili (kare).
+    #[serde(default = "d_sam_range")]
+    pub sam_range: f32,
+    /// Füze hızı (kare/tick).
+    #[serde(default = "d_nuke_speed")]
+    pub nuke_speed: f32,
+    /// MIRV başlıklarının hedef çevresine saçılma yarıçapı (kare).
+    #[serde(default = "d_mirv_spread")]
+    pub mirv_spread: u32,
+    #[serde(default = "d_fallout_ticks")]
+    pub fallout_ticks: u32,
+    /// Serpintili karede saldırı kaybı ve süre çarpanı (taze serpintide).
+    #[serde(default = "d_fallout_loss")]
+    pub fallout_loss_mult: f64,
+    #[serde(default = "d_fallout_speed")]
+    pub fallout_speed_mult: f64,
+    /// Kaybedilen toprak payının kaç katı asker erir.
+    #[serde(default = "d_nuke_troops")]
+    pub nuke_troop_mult: f64,
+}
+
+fn d_silo_build() -> u32 {
+    100
+}
+fn d_sam_build() -> u32 {
+    300
+}
+fn d_max_silos() -> u32 {
+    5
+}
+fn d_max_sams() -> u32 {
+    5
+}
+fn d_silo_cd() -> u32 {
+    300
+}
+fn d_sam_cd() -> u32 {
+    750
+}
+fn d_sam_range() -> f32 {
+    70.0
+}
+fn d_nuke_speed() -> f32 {
+    1.5
+}
+fn d_mirv_spread() -> u32 {
+    140
+}
+fn d_fallout_ticks() -> u32 {
+    1200
+}
+fn d_fallout_loss() -> f64 {
+    2.0
+}
+fn d_fallout_speed() -> f64 {
+    1.8
+}
+fn d_nuke_troops() -> f64 {
+    1.5
+}
+
+fn d_true() -> bool {
+    true
 }
 
 fn d_trade_interval() -> u32 {
@@ -337,6 +425,23 @@ impl Default for Rules {
             max_alliances: d_max_alliances(),
             traitor_ticks: d_traitor_ticks(),
             traitor_defense_mult: d_traitor_defense(),
+            diplomacy: true,
+            teams: 0,
+            coalition_win: true,
+            nukes: true,
+            silo_build_ticks: d_silo_build(),
+            sam_build_ticks: d_sam_build(),
+            max_silos: d_max_silos(),
+            max_sams: d_max_sams(),
+            silo_cooldown_ticks: d_silo_cd(),
+            sam_cooldown_ticks: d_sam_cd(),
+            sam_range: d_sam_range(),
+            nuke_speed: d_nuke_speed(),
+            mirv_spread: d_mirv_spread(),
+            fallout_ticks: d_fallout_ticks(),
+            fallout_loss_mult: d_fallout_loss(),
+            fallout_speed_mult: d_fallout_speed(),
+            nuke_troop_mult: d_nuke_troops(),
         }
     }
 }
@@ -349,6 +454,10 @@ impl Rules {
         }
         let over = (depth - self.supply_range) as f64 / self.supply_range as f64;
         (1.0 + over * self.supply_penalty).min(self.supply_max.max(1.0))
+    }
+
+    pub fn team_mode(&self) -> bool {
+        self.teams >= 2
     }
 
     pub fn ms_per_tick(&self) -> u64 {

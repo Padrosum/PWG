@@ -140,6 +140,7 @@ pub struct MapRenderer {
     pub tick_stamp: f32,
     owner_tex: Option<wgpu::Texture>,
     changed_tex: Option<wgpu::Texture>,
+    fallout_tex: Option<wgpu::Texture>,
     target: Option<wgpu::Texture>,
     map_size: (u32, u32),
     palette: [[f32; 4]; MAX_PLAYERS],
@@ -177,6 +178,7 @@ impl MapRenderer {
                 uint_tex(1),
                 uint_tex(2),
                 uint_tex(3),
+                uint_tex(4),
             ],
         });
         let cam_buf = device.create_buffer(&wgpu::BufferDescriptor {
@@ -227,6 +229,7 @@ impl MapRenderer {
             tick_stamp: 0.0,
             owner_tex: None,
             changed_tex: None,
+            fallout_tex: None,
             target: None,
             map_size: (1, 1),
             palette: [[0.0; 4]; MAX_PLAYERS],
@@ -284,6 +287,8 @@ impl MapRenderer {
             bytemuck::cast_slice(&vec![u16::MAX; map.len()]),
             map.width() * 2,
         );
+        let fallout = self.uint_texture("fallout", map, wgpu::TextureFormat::R8Uint);
+        self.write(&fallout, &vec![0u8; map.len()], map.width());
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
         self.bind_group = Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("map"),
@@ -305,10 +310,15 @@ impl MapRenderer {
                     binding: 3,
                     resource: wgpu::BindingResource::TextureView(&view(&changed)),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(&view(&fallout)),
+                },
             ],
         }));
         self.owner_tex = Some(owner);
         self.changed_tex = Some(changed);
+        self.fallout_tex = Some(fallout);
     }
 
     /// Çekirdeğin sahiplik dizisini olduğu gibi yükler (`u16::MAX` = tarafsız).
@@ -327,6 +337,17 @@ impl MapRenderer {
         }
         if let Some(tex) = &self.changed_tex {
             self.write(tex, bytemuck::cast_slice(stamps), w * 2);
+        }
+    }
+
+    /// Kare başına serpinti düzeyi (0-255, `Game::fallout_bytes`).
+    pub fn upload_fallout(&mut self, levels: &[u8]) {
+        let (w, h) = self.map_size;
+        if levels.len() != (w * h) as usize {
+            return;
+        }
+        if let Some(tex) = &self.fallout_tex {
+            self.write(tex, levels, w);
         }
     }
 

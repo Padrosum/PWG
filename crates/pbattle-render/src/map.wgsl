@@ -19,6 +19,8 @@ struct Cam {
 @group(0) @binding(2) var terrain_tex: texture_2d<u32>;
 // Karenin son el değiştirdiği tick damgası (0 = yok).
 @group(0) @binding(3) var changed_tex: texture_2d<u32>;
+// Radyoaktif serpinti düzeyi (0-255).
+@group(0) @binding(4) var fallout_tex: texture_2d<u32>;
 
 const LAND: u32 = 0x80u;
 const SHORE: u32 = 0x40u;
@@ -265,6 +267,18 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                 rc = mix(rc, cam.palette[min(o, 31u)].rgb * 0.55, 0.18);
             }
             col = mix(col, rc, m);
+        }
+
+        // Serpinti: renk solar, zehirli yeşile çalar; yakında çapraz tarama.
+        let fo = f32(textureLoad(fallout_tex, t, 0).r) / 255.0;
+        if (fo > 0.0) {
+            let k = 0.35 + 0.65 * fo;
+            let grey = vec3<f32>(dot(col, vec3<f32>(0.3, 0.6, 0.1)));
+            col = mix(col, grey * 0.75, k * 0.6);
+            col = mix(col, lin(vec3<f32>(118.0, 168.0, 52.0)), k * 0.5);
+            let h = fract((world.x + world.y) * 0.7 + cam.time * 0.05 * min(cam.extra.w, 1.0));
+            let stripe = smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(0.18, 0.26, h));
+            col *= 1.0 - 0.22 * stripe * k * smoothstep(1.0, 4.0, cam.pixels_per_tile);
         }
 
         // Eş yükselti çizgileri: ova/yayla/dağ kuşak sınırları, yaklaşınca.

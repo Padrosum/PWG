@@ -1,4 +1,4 @@
-use pbattle_core::{ActionError, Buildable, DiploEvent, Game, Rules, Stance};
+use pbattle_core::{ActionError, Buildable, DiploEvent, Game, GamePhase, Rules, Stance};
 use pbattle_map::Map;
 
 const W: u32 = 96;
@@ -25,31 +25,37 @@ fn islands(bridge: bool) -> Map {
 
 /// İnsan (0) batıyı, ulus (1) doğuyu tutar; kabile (2) varsa köprüdedir.
 fn duel(bridge: bool, bots: u32, seed: u64) -> Game {
+    // Ortak zafer kapalı: iki ulus müttefik olunca oyun hemen biterdi.
     let rules = Rules {
         win_land_ratio: 2.0,
+        coalition_win: false,
         ..Rules::default()
     };
+    duel_with(bridge, bots, seed, rules)
+}
+
+fn duel_with(bridge: bool, bots: u32, seed: u64, rules: Rules) -> Game {
     let mut g = Game::new(islands(bridge), "Komutan".into(), 1, bots, rules, seed);
     g.spawn_human(g.map.idx(20, 32)).unwrap();
+    // Kabileye önce köprünün ortasından bir şerit: toprağı hiç sıfıra
+    // düşmesin, yoksa elenir.
+    let strip = |x: u32| bots > 0 && (46..50).contains(&x);
+    for y in 12..52 {
+        for x in 46..50 {
+            let t = g.map.idx(x, y);
+            if strip(x) && g.map.is_land(t) {
+                g.conquer(t, 2);
+            }
+        }
+    }
     for y in 12..52 {
         for x in 8..88 {
             let t = g.map.idx(x, y);
-            if !g.map.is_land(t) {
+            if !g.map.is_land(t) || strip(x) {
                 continue;
             }
             let who = if x < 48 { 0 } else { 1 };
             g.conquer(t, who);
-        }
-    }
-    if bots > 0 {
-        // Kabileye köprünün ortasından bir şerit.
-        for y in 12..52 {
-            for x in 46..50 {
-                let t = g.map.idx(x, y);
-                if g.map.is_land(t) {
-                    g.conquer(t, 2);
-                }
-            }
         }
     }
     for p in 0..g.players().len() as u16 {
@@ -318,4 +324,117 @@ fn warships_hunt_trade_only_under_blockade() {
     }
     assert!(sunk > 0, "savaşta ticaret gemisi batırılmadı");
     assert!(g.player(0).unwrap().gold > gold_before);
+}
+
+#[test]
+fn allies_win_together_when_everyone_left_is_allied() {
+    let rules = Rules {
+        win_land_ratio: 2.0,
+        ..Rules::default()
+    };
+    let mut g = duel_with(true, 0, 13, rules);
+    g.tick();
+    assert_eq!(g.phase, GamePhase::Playing);
+    g.propose_alliance(0, 1).unwrap();
+    g.answer_alliance(1, 0, true).unwrap();
+    g.tick();
+    assert_eq!(g.phase, GamePhase::Over);
+    let mut w = g.winners().to_vec();
+    w.sort();
+    assert_eq!(w, vec![0, 1]);
+    // Kazanan koalisyonun en büyük üyesidir.
+    let lead = g.winner().unwrap();
+    assert!(g.player(lead).unwrap().tiles >= g.player(1 - lead).unwrap().tiles);
+}
+
+#[test]
+fn free_for_all_alliance_land_does_not_win_but_team_land_does() {
+    // Kabile sağ: herkes koalisyonda değil.
+    let rules = Rules {
+        win_land_ratio: 0.9,
+        ..Rules::default()
+    };
+    let mut g = duel_with(true, 1, 14, rules);
+    g.propose_alliance(0, 1).unwrap();
+    g.answer_alliance(1, 0, true).unwrap();
+    g.tick();
+    assert_eq!(
+        g.phase,
+        GamePhase::Playing,
+        "serbest oyunda toprak toplanmaz"
+    );
+
+    // Takım oyununda aynı durum zaferdir.
+    let rules = Rules {
+        win_land_ratio: 0.9,
+        teams: 2,
+        ..Rules::default()
+    };
+    let mut g = Game::new(islands(true), "Komutan".into(), 2, 1, rules, 14);
+    g.spawn_human(g.map.idx(20, 32)).unwrap();
+    let mate = (1..3u16).find(|&p| g.same_team(0, p)).unwrap();
+    for y in 12..52 {
+        for x in 8..88 {
+            let t = g.map.idx(x, y);
+            if g.map.is_land(t) {
+                g.conquer(t, if x < 48 { 0 } else { mate });
+            }
+        }
+    }
+    g.tick();
+    assert_eq!(g.phase, GamePhase::Over);
+    assert!(g.winners().contains(&0) && g.winners().contains(&mate));
+}
+
+#[test]
+fn team_mode_makes_permanent_unbreakable_alliances() {
+    let map = pbattle_map::Map::generate(5, 192, 128, 0.5).unwrap();
+    let rules = Rules {
+        teams: 2,
+        ..Rules::default()
+    };
+    let mut g = Game::new(map, "Komutan".into(), 5, 1, rules, 5);
+    let t = g.random_land_tile();
+    g.spawn_human(t).unwrap();
+    let teams: Vec<Option<u8>> = g.players().iter().map(|p| p.team).collect();
+    assert_eq!(teams[0], Some(0));
+    assert_eq!(teams[6], None, "kabile takımsız");
+    let mates: Vec<u16> = (1..6).filter(|&p| g.same_team(0, p)).collect();
+    let foes: Vec<u16> = (1..6).filter(|&p| !g.same_team(0, p)).collect();
+    assert!(!mates.is_empty() && !foes.is_empty());
+    for &m in &mates {
+        assert!(g.allied(0, m));
+        assert_eq!(g.betray(0, m), Err(ActionError::Teammate));
+        assert_eq!(
+            g.attack_with_ratio(0, Some(m), 0.3),
+            Err(ActionError::Allied)
+        );
+    }
+    for &f in &foes {
+        assert!(!g.allied(0, f));
+        assert_eq!(g.propose_alliance(0, f), Err(ActionError::TeamMode));
+    }
+    // Süresiz: uzun süre sonra da müttefik.
+    for _ in 0..4000 {
+        g.tick();
+        if g.phase == GamePhase::Over {
+            break;
+        }
+    }
+    for &m in &mates {
+        if g.player(m).is_some_and(|p| p.alive) && g.human().alive {
+            assert!(g.allied(0, m));
+        }
+    }
+}
+
+#[test]
+fn diplomacy_can_be_switched_off() {
+    let rules = Rules {
+        diplomacy: false,
+        coalition_win: false,
+        ..Rules::default()
+    };
+    let mut g = duel_with(true, 0, 15, rules);
+    assert_eq!(g.propose_alliance(0, 1), Err(ActionError::DiplomacyOff));
 }

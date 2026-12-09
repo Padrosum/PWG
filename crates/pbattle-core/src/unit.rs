@@ -5,6 +5,10 @@ pub enum UnitKind {
     City,
     DefensePost,
     Port,
+    /// Füze silosu: nükleer silah fırlatır.
+    MissileSilo,
+    /// SAM rampası: menzile düşen nükleer başlığı vurur.
+    SamLauncher,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,6 +16,8 @@ pub enum Buildable {
     City,
     DefensePost,
     Port,
+    MissileSilo,
+    SamLauncher,
 }
 
 impl Buildable {
@@ -20,6 +26,8 @@ impl Buildable {
             Self::City => UnitKind::City,
             Self::DefensePost => UnitKind::DefensePost,
             Self::Port => UnitKind::Port,
+            Self::MissileSilo => UnitKind::MissileSilo,
+            Self::SamLauncher => UnitKind::SamLauncher,
         }
     }
 
@@ -28,6 +36,8 @@ impl Buildable {
             Self::City => (125_000.0 * 2f64.powi(built as i32)).min(1_000_000.0),
             Self::DefensePost => (50_000.0 * (built as f64 + 1.0)).min(250_000.0),
             Self::Port => (125_000.0 * 2f64.powi(built as i32)).min(1_000_000.0),
+            Self::MissileSilo => (1_000_000.0 * (built as f64 + 1.0)).min(3_000_000.0),
+            Self::SamLauncher => (750_000.0 * (built as f64 + 1.0)).min(2_250_000.0),
         }
     }
 
@@ -36,6 +46,8 @@ impl Buildable {
             Self::City => rules.city_build_ticks,
             Self::DefensePost => rules.defense_post_build_ticks,
             Self::Port => rules.port_build_ticks,
+            Self::MissileSilo => rules.silo_build_ticks,
+            Self::SamLauncher => rules.sam_build_ticks,
         }
     }
 }
@@ -52,6 +64,9 @@ pub struct Unit {
     pub owner: PlayerId,
     pub tile: u32,
     pub build_left: u32,
+    /// Silo ve SAM için yeniden doldurma süresi (tick).
+    #[serde(default)]
+    pub cooldown: u32,
 }
 
 impl Unit {

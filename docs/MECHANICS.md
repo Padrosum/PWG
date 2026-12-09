@@ -267,6 +267,56 @@ Toprak kalemi büyümeyi ödüllendirir ama karekök yüzünden dev ülkeyi kaç
   - Ölçüm (8 dk, 3 tohum): 3-6 ittifak, 0-2 uzatma, Kolay ve Normal'de ihanet
     yok, Zor ve Acımasız'da 1-2 ihanet.
 
+## Stratejik silahlar (OpenFront temelli, Pbattle ölçeğinde)
+
+| Yapı / silah | Fiyat | Not |
+|---|---|---|
+| Füze silosu | 1M × (n+1), en çok 3M; 5 adet | 10 sn'de kurulur, her atıştan sonra 30 sn dolar |
+| SAM rampası | 750K × (n+1), en çok 2,25M; 5 adet | 30 sn'de kurulur, 70 kare menzil, atıştan sonra 75 sn dolar |
+| Atom bombası | 500K | iç yarıçap 8, dış 18 kare |
+| Hidrojen bombası | 2,5M | iç 24, dış 42 kare |
+| MIRV | 10M | yolun yarısında hedef ülkeye 16-80 başlık (her biri iç 3, dış 7) |
+
+- Fırlatma hedefe en yakın hazır silodan olur; füze 1,5 kare/tick hızla, en az
+  3 sn uçar. Kendi toprağına, müttefike, doğma korumasındakine atılamaz; MIRV
+  yalnız bir ülkeye atılır. Hedef ülkenin tutumu -60, öteki ulusların -12 düşer.
+- **SAM:** atom ve hidrojen bombasını iniş evresinde (yolun ikinci yarısı),
+  hedef noktası rampanın 70 karesi içindeyse vurur; en yakın hazır rampa atar.
+  Saldıranın kendisi ve müttefiklerinin rampaları ateş etmez. MIRV ve
+  başlıkları durdurulamaz.
+- **Patlama:** iç yarıçapta her kara karesi tarafsızlaşır ve yapılar yıkılır;
+  dışa doğru olasılık 0,8'den sıfıra iner. İç yarıçaptaki gemiler batar.
+  Toprağının p payını kaybeden oyuncunun ordusu `min(1, 1,5·p)` oranında erir.
+  Yıkılan yapının maliyet basamağı geri iner.
+- **Serpinti:** bütün etki alanına düşer; merkezde 120 sn, kenarda 60 sn sürer
+  ve doğrusal söner. Serpintili kareye saldırı taze serpintide 2 kat kayıp, 1,8
+  kat süre ister (nehir çarpanıyla çarpılır). Haritada renk solar ve zehirli
+  yeşile çalar; yakınlaşınca çapraz tarama görünür.
+- **Yapay zekâ:** 4. dakikadan sonra, düşmanın silosu varsa toprağına göre 1-3
+  SAM kurar ve bunun için altın biriktirir. Normal atom, Zor hidrojen (atomu
+  yalnız acil durumda), Acımasız MIRV kullanır; kurban en büyük (insan
+  çarpanıyla) ve en az kendisi kadar büyük ülkedir, SAM menzilindeki ve
+  patlaması kendi toprağına taşan hedefler seçilmez.
+- Yeni oyun ayarlarından kapatılabilir (`Rules::nukes`).
+
+## Takımlar ve ortak zafer (Pbattle'ın kendi kuralları)
+
+- **Takım modu** (`Rules::teams` 2-4): insan 0. takımdadır, uluslar sırayla
+  1, 2, ..., 0 takımlarına dağılır; kabileler takımsızdır. Takım arkadaşları
+  oyun başından süresiz müttefiktir (`until = u64::MAX`), ihanet edemez
+  (`ActionError::Teammate`), takım dışında ittifak kurulmaz (`TeamMode`).
+- **Ortak zafer** (`coalition_win`, olağan açık): bir oyuncunun koalisyonu,
+  ittifak zinciriyle ona bağlı sağ oyunculardır. Serbest oyunda sağ kalan herkes
+  tek koalisyondaysa oyun ortak zaferle biter. Takım oyununda takımın toprak
+  toplamı zafer eşiğine sayılır. Serbest oyunda toprak toplamı sayılmaz: ölçümde
+  (512×320) yapay zekâ ittifakları oyunu 3 dakikada bitiriyordu.
+- Kazanan (`winner`) koalisyonun en çok toprağı olan üyesidir; bütün koalisyon
+  `winners` listesindedir. Tek başına eşiği geçen oyuncunun müttefikleri de
+  ortak zaferde sayılır.
+- **Yeni oyun ayarları:** diplomasi aç/kapa, takımlar (Yok/2/3/4), ortak zafer,
+  ittifak süresi (3/5/8 dk), ihanet bedeli (Hafif 20 sn ×0,75; Olağan 45 sn
+  ×0,5; Ağır 90 sn ×0,35).
+
 ## Zafer
 
 Kara karelerinin %80'i (`PERCENT_TILES_OWNED_TO_WIN`) veya tek sağ kalan.

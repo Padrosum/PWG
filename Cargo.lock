@@ -3497,6 +3497,7 @@ name = "pbattle-core"
 version = "0.5.0"
 dependencies = [
  "pbattle-map",
+ "ron",
  "serde",
  "thiserror 2.0.21",
 ]

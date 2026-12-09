@@ -104,6 +104,16 @@ pub enum ActionError {
     NothingToGive,
     #[error("müttefikin ordusu dolu")]
     NoRoom,
+    #[error("takım arkadaşına ihanet edilemez")]
+    Teammate,
+    #[error("takım oyununda ittifaklar takımlardır")]
+    TeamMode,
+    #[error("bu oyunda diplomasi kapalı")]
+    DiplomacyOff,
+    #[error("hazır füze silosu yok")]
+    NoSilo,
+    #[error("bu oyunda nükleer silahlar kapalı")]
+    NukesOff,
 }
 
 pub const PLAYER_COLORS: [u32; 24] = [
@@ -159,12 +169,21 @@ pub struct Game {
     sites: Vec<Site>,
     #[serde(default)]
     pub(crate) diplo: Diplomacy,
+    #[serde(default)]
+    pub(crate) nukes: Vec<crate::nuclear::Nuke>,
+    #[serde(default)]
+    pub(crate) next_nuke: u32,
+    #[serde(default)]
+    pub(crate) fallout: crate::nuclear::Fallout,
     pub rng: Pcg32,
     next_unit: u32,
     next_ship: u32,
     land_tiles: u32,
     spawn_deadline: u64,
     winner: Option<PlayerId>,
+    /// Ortak zaferde kazanan koalisyon (kazanan dahil).
+    #[serde(default)]
+    winners: Vec<PlayerId>,
     #[serde(skip)]
     eliminated_this_tick: Vec<PlayerId>,
     pub human: PlayerId,
@@ -207,12 +226,16 @@ impl Game {
             shells: Vec::new(),
             sites: Vec::new(),
             diplo: Diplomacy::default(),
+            nukes: Vec::new(),
+            next_nuke: 0,
+            fallout: Default::default(),
             rng: Pcg32::new(seed),
             next_unit: 1,
             next_ship: 1,
             land_tiles: owned_land,
             spawn_deadline: rules.spawn_ticks(),
             winner: None,
+            winners: Vec::new(),
             eliminated_this_tick: Vec::new(),
             human: 0,
             river_tiles: OnceLock::new(),
@@ -235,6 +258,7 @@ impl Game {
         for i in 0..bots {
             game.add_player(PlayerKind::Bot, format!("Kabile {}", i + 1));
         }
+        game.form_teams();
         game
     }
 
@@ -268,11 +292,11 @@ impl Game {
             if !p.alive || t == attacker {
                 return Err(ActionError::InvalidTarget);
             }
-            if p.is_immune(self.tick) {
-                return Err(ActionError::Immune);
-            }
             if self.allied(attacker, t) {
                 return Err(ActionError::Allied);
+            }
+            if p.is_immune(self.tick) {
+                return Err(ActionError::Immune);
             }
         }
         Ok(())
@@ -292,6 +316,10 @@ impl Game {
 
     pub fn human(&self) -> &Player {
         &self.players[self.human as usize]
+    }
+
+    pub(crate) fn units_mut(&mut self) -> &mut Vec<Unit> {
+        &mut self.units
     }
 
     pub fn units(&self) -> &[Unit] {
@@ -493,6 +521,11 @@ impl Game {
             let p = &mut self.players[attacker as usize];
             p.troops = (p.troops + troops).min(cap);
         }
+    }
+
+    /// Kazanan koalisyon: tek kazananda yalnız o, ortak zaferde müttefikleri de.
+    pub fn winners(&self) -> &[PlayerId] {
+        &self.winners
     }
 
     pub fn winner(&self) -> Option<PlayerId> {
@@ -828,6 +861,7 @@ impl Game {
         self.step_naval();
         self.step_trade();
         self.step_diplomacy();
+        self.step_nuclear();
 
         // Yapay zekâ sırası dışarıdan (pbattle-ai) sürülür.
         report.eliminated = self.eliminated_this_tick.first().copied();
@@ -835,7 +869,7 @@ impl Game {
         report
     }
 
-    fn eliminate(&mut self, player: PlayerId) {
+    pub(crate) fn eliminate(&mut self, player: PlayerId) {
         if self.player(player).is_none_or(|p| !p.alive) {
             return;
         }
@@ -856,28 +890,82 @@ impl Game {
             return;
         }
         let threshold = self.land_tiles as f64 * self.rules.win_land_ratio;
-        if let Some(id) = self
-            .players
-            .iter()
-            .find(|p| p.alive && p.tiles as f64 >= threshold)
-            .map(|p| p.id)
-        {
-            self.winner = Some(id);
-            self.phase = GamePhase::Over;
-            report.winner = Some(id);
-            return;
-        }
         let living: Vec<PlayerId> = self
             .players
             .iter()
             .filter(|p| p.alive && p.spawned)
             .map(|p| p.id)
             .collect();
-        if living.len() == 1 && self.players.len() > 1 {
-            self.winner = Some(living[0]);
-            self.phase = GamePhase::Over;
-            report.winner = Some(living[0]);
+        // Tek başına eşik.
+        if let Some(id) = self
+            .players
+            .iter()
+            .find(|p| p.alive && p.tiles as f64 >= threshold)
+            .map(|p| p.id)
+        {
+            let group = if self.rules.coalition_win || self.rules.team_mode() {
+                self.coalition(id)
+            } else {
+                vec![id]
+            };
+            self.finish(group, report);
+            return;
         }
+        if self.rules.coalition_win || self.rules.team_mode() {
+            // Takımın toprağı ya da sağ kalanların hepsi tek koalisyonda.
+            for &id in &living {
+                let group = self.coalition(id);
+                if group.len() < 2 {
+                    continue;
+                }
+                let land: f64 = group
+                    .iter()
+                    .filter_map(|&p| self.player(p))
+                    .map(|p| p.tiles as f64)
+                    .sum();
+                let everyone = living.iter().all(|p| group.contains(p));
+                // Toprak toplamı yalnız takım oyununda sayılır; serbest oyunda
+                // yapay zekâ ittifakları oyunu erkenden bitiriyordu (512×320,
+                // 3 dk). Orada ortak zafer, sağ kalan herkes müttefikse olur.
+                let team_land = self.rules.team_mode() && land >= threshold;
+                if team_land || (everyone && self.players.len() > 1) {
+                    self.finish(group, report);
+                    return;
+                }
+            }
+        }
+        if living.len() == 1 && self.players.len() > 1 {
+            self.finish(living, report);
+        }
+    }
+
+    /// Oyuncu ve ona ittifakla bağlı herkes (ittifak zinciri), sağ olanlar.
+    pub fn coalition(&self, id: PlayerId) -> Vec<PlayerId> {
+        let mut group = vec![id];
+        let mut i = 0;
+        while i < group.len() {
+            let p = group[i];
+            for a in self.diplomacy().allies_of(p) {
+                if !group.contains(&a) && self.player(a).is_some_and(|x| x.alive) {
+                    group.push(a);
+                }
+            }
+            i += 1;
+        }
+        group
+    }
+
+    /// Oyunu bitirir; kazanan koalisyonun en büyük toprağı olan üyesidir.
+    fn finish(&mut self, group: Vec<PlayerId>, report: &mut TickReport) {
+        let lead = group
+            .iter()
+            .copied()
+            .max_by_key(|&p| (self.player(p).map_or(0, |x| x.tiles), std::cmp::Reverse(p)))
+            .unwrap_or(group[0]);
+        self.winner = Some(lead);
+        self.winners = group;
+        self.phase = GamePhase::Over;
+        report.winner = Some(lead);
     }
 
     /// Sahipliği değiştirir; karedeki yapıyı devralır veya yıkar.
@@ -907,6 +995,10 @@ impl Game {
                             p.built_defense_posts = p.built_defense_posts.saturating_sub(1);
                         }
                         UnitKind::Port => p.built_ports = p.built_ports.saturating_sub(1),
+                        UnitKind::MissileSilo => {
+                            p.built_silos = p.built_silos.saturating_sub(1);
+                        }
+                        UnitKind::SamLauncher => p.built_sams = p.built_sams.saturating_sub(1),
                     }
                 } else {
                     self.units[i].owner = new_owner;
@@ -943,7 +1035,7 @@ impl Game {
         }
     }
 
-    fn set_owner(&mut self, tile: u32, new_owner: PlayerId) {
+    pub(crate) fn set_owner(&mut self, tile: u32, new_owner: PlayerId) {
         let old = self.owner[tile as usize];
         if old == new_owner {
             return;
@@ -1240,12 +1332,12 @@ impl Game {
         if self.phase != GamePhase::Playing {
             return Err(ActionError::NotPlaying);
         }
-        let (gold, cities, posts, ports) = {
+        let (gold, used) = {
             let p = self.player(player).ok_or(ActionError::Dead)?;
             if !p.alive {
                 return Err(ActionError::Dead);
             }
-            (p.gold, p.built_cities, p.built_defense_posts, p.built_ports)
+            (p.gold, p.built(what))
         };
         if self.owner_at(tile) != Some(player) || self.map.is_impassable(tile) {
             return Err(ActionError::NotOwned);
@@ -1263,11 +1355,8 @@ impl Game {
             Buildable::City => self.rules.max_cities,
             Buildable::DefensePost => self.rules.max_defense_posts,
             Buildable::Port => self.rules.max_ports,
-        };
-        let used = match what {
-            Buildable::City => cities,
-            Buildable::DefensePost => posts,
-            Buildable::Port => ports,
+            Buildable::MissileSilo => self.rules.max_silos,
+            Buildable::SamLauncher => self.rules.max_sams,
         };
         if used >= limit {
             return Err(ActionError::LimitReached);
@@ -1292,6 +1381,8 @@ impl Game {
             Buildable::City => p.built_cities += 1,
             Buildable::DefensePost => p.built_defense_posts += 1,
             Buildable::Port => p.built_ports += 1,
+            Buildable::MissileSilo => p.built_silos += 1,
+            Buildable::SamLauncher => p.built_sams += 1,
         }
         let u = Unit {
             id: self.next_unit,
@@ -1299,6 +1390,7 @@ impl Game {
             owner: player,
             tile,
             build_left: what.build_ticks(&self.rules),
+            cooldown: 0,
         };
         self.next_unit += 1;
         self.units.push(u);
@@ -1350,6 +1442,12 @@ impl Game {
                 }
                 Buildable::DefensePost => {
                     if self.borders[player as usize].contains(&t) {
+                        return Some(t);
+                    }
+                }
+                // Silo ve SAM iç bölgede, sınırdan uzakta.
+                Buildable::MissileSilo | Buildable::SamLauncher => {
+                    if !self.borders[player as usize].contains(&t) {
                         return Some(t);
                     }
                 }
@@ -1413,7 +1511,10 @@ impl Game {
         // topraktaki alt sınır kırpmasından sonra uygulanır; yoksa büyük ordu
         // nehri hiç hissetmezdi.
         let (river_loss, river_speed) = self.river_modifiers(tile);
-        mag *= river_loss;
+        // Serpinti nehir gibi davranır: kayıp ve süre artar.
+        let (fall_loss, fall_speed) = self.fallout_modifiers(tile);
+        let river_speed = river_speed * fall_speed;
+        mag *= river_loss * fall_loss;
         if defender.is_some() {
             // İkmal: düşman toprağında derinleştikçe kayıp artar, cephe yavaşlar.
             let f = self.rules.supply_factor(a.depth_of(self, tile));

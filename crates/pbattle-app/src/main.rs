@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use glam::Vec2;
 use pbattle_core::{
-    ActionError, Buildable, Difficulty, Game, GamePhase, Plan, PlanEstimate, PlayerId, Rules, Ship,
-    SiteKind, UnitKind,
+    ActionError, Buildable, Difficulty, DiploEvent, Game, GamePhase, NukeKind, Plan, PlanEstimate,
+    PlayerId, Rules, Ship, SiteKind, UnitKind,
 };
 use pbattle_map::{GenOptions, Map, Terrain};
 use pbattle_render::{Camera, MapRenderer};
@@ -32,6 +32,51 @@ enum Tool {
     Port,
     Warship,
     Transport,
+    Silo,
+    Sam,
+    Nuke(NukeKind),
+}
+
+impl Tool {
+    /// Arayüzdeki araç kodu (`Hud.build-mode`, `Act.build`).
+    fn code(tool: Option<Tool>) -> i32 {
+        match tool {
+            None => 0,
+            Some(Tool::City) => 1,
+            Some(Tool::DefensePost) => 2,
+            Some(Tool::Port) => 3,
+            Some(Tool::Warship) => 4,
+            Some(Tool::Transport) => 5,
+            Some(Tool::Silo) => 6,
+            Some(Tool::Sam) => 7,
+            Some(Tool::Nuke(NukeKind::Atom)) => 8,
+            Some(Tool::Nuke(NukeKind::Hydrogen)) => 9,
+            Some(Tool::Nuke(_)) => 10,
+        }
+    }
+
+    fn from_code(code: i32) -> Option<Tool> {
+        Some(match code {
+            1 => Tool::City,
+            2 => Tool::DefensePost,
+            3 => Tool::Port,
+            4 => Tool::Warship,
+            5 => Tool::Transport,
+            6 => Tool::Silo,
+            7 => Tool::Sam,
+            8 => Tool::Nuke(NukeKind::Atom),
+            9 => Tool::Nuke(NukeKind::Hydrogen),
+            10 => Tool::Nuke(NukeKind::Mirv),
+            _ => return None,
+        })
+    }
+}
+
+/// Ekranda genişleyen patlama halkası.
+struct Blast {
+    tile: u32,
+    kind: NukeKind,
+    at: Instant,
 }
 
 #[derive(Default)]
@@ -73,6 +118,11 @@ struct State {
     scale: f32,
     /// Arka plan müziği; ses aygıtı yoksa `None`.
     music: Option<pbattle_audio::Music>,
+    /// Son patlamalar (halka çizimi için).
+    blasts: Vec<Blast>,
+    /// Serpinti dokusunu yeniden yükle; son yüklemede serpinti var mıydı.
+    fallout_dirty: bool,
+    fallout_shown: bool,
     settings: Settings,
     autosave_at: Instant,
     /// Süzülen kamera hedefi: merkez ve kare başına piksel.
@@ -139,6 +189,9 @@ impl State {
             outcome_shown: false,
             scale: 1.0,
             music: None,
+            blasts: Vec::new(),
+            fallout_dirty: true,
+            fallout_shown: false,
             settings: Settings::load(),
             autosave_at: Instant::now(),
             cam_goal: None,
@@ -421,6 +474,20 @@ impl State {
                     }
                     r
                 }
+                Some(Tool::Silo) | Some(Tool::Sam) => {
+                    let what = if self.tool == Some(Tool::Silo) {
+                        Buildable::MissileSilo
+                    } else {
+                        Buildable::SamLauncher
+                    };
+                    let r = game.build_at(game.human, what, tile);
+                    if r.is_ok() {
+                        self.tool = None;
+                    }
+                    r
+                }
+                // Araç seçili kalır: hazır silo varsa art arda atılabilir.
+                Some(Tool::Nuke(kind)) => game.launch_nuke(game.human, kind, tile).map(|_| ()),
                 Some(Tool::Warship) => match game.build_warship(game.human, tile) {
                     Ok(id) => {
                         self.tool = None;
@@ -623,6 +690,12 @@ impl State {
         hud.set_opt_supply(s.supply as i32);
         hud.set_opt_site_density(s.site_density as i32);
         hud.set_opt_win(s.win as i32);
+        hud.set_opt_diplomacy(s.diplomacy);
+        hud.set_opt_teams(s.teams as i32);
+        hud.set_opt_coalition(s.coalition);
+        hud.set_opt_alliance_len(s.alliance_len as i32);
+        hud.set_opt_betrayal(s.betrayal as i32);
+        hud.set_opt_nukes(s.nukes);
     }
 
     /// Arayüzdeki ayarları okur, uygular ve dosyaya yazar.
@@ -647,6 +720,12 @@ impl State {
             supply: hud.get_opt_supply().clamp(0, 3) as u8,
             site_density: hud.get_opt_site_density().clamp(0, 2) as u8,
             win: hud.get_opt_win().clamp(0, 3) as u8,
+            diplomacy: hud.get_opt_diplomacy(),
+            teams: hud.get_opt_teams().clamp(0, 3) as u8,
+            coalition: hud.get_opt_coalition(),
+            alliance_len: hud.get_opt_alliance_len().clamp(0, 2) as u8,
+            betrayal: hud.get_opt_betrayal().clamp(0, 2) as u8,
+            nukes: hud.get_opt_nukes(),
         };
         self.apply_settings(ui);
         // Nehir yoğunluğu haritayı değiştirir: menüdeki önizlemeyi yenile.
@@ -735,9 +814,19 @@ impl State {
                 self.toast = Some((format!("{} haritadan silindi", p.name), Instant::now()));
             }
             for e in game.take_events() {
+                if let DiploEvent::NukeHit { at, kind, .. } = e {
+                    self.blasts.push(Blast {
+                        tile: at,
+                        kind,
+                        at: Instant::now(),
+                    });
+                }
                 if let Some(msg) = diplo::event_message(game, e) {
                     self.toast = Some((msg, Instant::now()));
                 }
+            }
+            if game.has_fallout() || self.fallout_shown {
+                self.fallout_dirty = true;
             }
         }
         if n == 8 {
@@ -791,9 +880,15 @@ impl State {
             }
             self.map_dirty = false;
             self.owners_dirty = true;
+            self.fallout_dirty = true;
         }
         let (hover, me) = match &self.game {
             Some(g) => {
+                if self.fallout_dirty {
+                    renderer.upload_fallout(&g.fallout_bytes());
+                    self.fallout_shown = g.has_fallout();
+                    self.fallout_dirty = false;
+                }
                 if self.owners_dirty {
                     renderer.upload_owners(g.owner_list());
                     if self.settings.motion >= 1 {
@@ -891,14 +986,7 @@ impl State {
         hud.set_panning(self.pointer.dragged);
         hud.set_paused(self.paused);
         hud.set_speed(self.speed as i32);
-        hud.set_build_mode(match self.tool {
-            None => 0,
-            Some(Tool::City) => 1,
-            Some(Tool::DefensePost) => 2,
-            Some(Tool::Port) => 3,
-            Some(Tool::Warship) => 4,
-            Some(Tool::Transport) => 5,
-        });
+        hud.set_build_mode(Tool::code(self.tool));
 
         if self.labels_at.elapsed() > Duration::from_millis(300) {
             self.labels_at = Instant::now();
@@ -964,6 +1052,27 @@ impl State {
                 && me.gold >= warship_cost,
         );
         hud.set_transport_ok(playing && has_shore && me.troops * ratio >= 100.0);
+        // Stratejik silahlar.
+        let nukes_on = game.rules.nukes;
+        let silo_cost = Buildable::MissileSilo.gold_cost(me.built_silos);
+        let sam_cost = Buildable::SamLauncher.gold_cost(me.built_sams);
+        let ready = game.ready_silos(game.human);
+        hud.set_nukes_on(nukes_on);
+        hud.set_silo_cost(fmt(silo_cost).into());
+        hud.set_sam_cost(fmt(sam_cost).into());
+        hud.set_silo_ok(
+            nukes_on && playing && me.gold >= silo_cost && me.built_silos < game.rules.max_silos,
+        );
+        hud.set_sam_ok(
+            nukes_on && playing && me.gold >= sam_cost && me.built_sams < game.rules.max_sams,
+        );
+        hud.set_silos_ready(ready as i32);
+        hud.set_silos(game.unit_count(game.human, UnitKind::MissileSilo) as i32);
+        hud.set_sams(game.unit_count(game.human, UnitKind::SamLauncher) as i32);
+        let nuke_ok = |k: NukeKind| nukes_on && playing && ready > 0 && me.gold >= k.cost();
+        hud.set_atom_ok(nuke_ok(NukeKind::Atom));
+        hud.set_hydrogen_ok(nuke_ok(NukeKind::Hydrogen));
+        hud.set_mirv_ok(nuke_ok(NukeKind::Mirv));
 
         // Liderler: ilk 8 ve oyuncu.
         let mut order: Vec<_> = game.players().iter().filter(|p| p.alive).collect();
@@ -975,6 +1084,7 @@ impl State {
             .map(|(i, p)| BoardRow {
                 id: p.id as i32,
                 ally: game.allied(game.human, p.id),
+                teammate: game.same_team(game.human, p.id),
                 traitor: game.is_traitor(p.id),
                 rank: i as i32 + 1,
                 name: p.name.as_str().into(),
@@ -1034,6 +1144,8 @@ impl State {
                         UnitKind::City => 0,
                         UnitKind::DefensePost => 1,
                         UnitKind::Port => 2,
+                        UnitKind::MissileSilo => 3,
+                        UnitKind::SamLauncher => 4,
                     },
                     building: u.is_under_construction(),
                 })
@@ -1244,6 +1356,83 @@ impl State {
             .collect();
         hud.set_shells(ModelRc::new(VecModel::from(shells)));
 
+        // Nükleer yörüngeler ve patlama halkaları.
+        let to_px = |w: Vec2| self.camera.world_to_screen(w) / scale;
+        let tile_px = |t: u32| {
+            to_px(Vec2::new(
+                game.map.x(t) as f32 + 0.5,
+                game.map.y(t) as f32 + 0.5,
+            ))
+        };
+        let px_per_tile = self.camera.pixels_per_tile / scale;
+        let nukes: Vec<NukeMarker> = game
+            .nukes()
+            .iter()
+            .filter_map(|n| {
+                let p0 = to_px(Vec2::new(n.from.0, n.from.1));
+                let p1 = tile_px(n.target);
+                // Yay: tepe noktası yolun ortasında, uzunluğun ~%30'u kadar
+                // yukarıda (ikinci derece Bézier'in denetim noktası iki katı).
+                let peak = ((p1 - p0).length() * 0.3).max(6.0 * px_per_tile);
+                let c = (p0 + p1) * 0.5 - Vec2::new(0.0, peak * 2.0);
+                let t = n.progress(game.tick);
+                let head = p0 * (1.0 - t) * (1.0 - t) + c * 2.0 * (1.0 - t) * t + p1 * t * t;
+                let pad = 6.0;
+                let lo = p0.min(p1).min(c) - pad;
+                let hi = p0.max(p1).max(c) + pad;
+                let size = hi - lo;
+                if hi.x < 0.0 || hi.y < 0.0 || lo.x > vp.x || lo.y > vp.y {
+                    return None;
+                }
+                let r = |v: Vec2| v - lo;
+                let (a, cc, b) = (r(p0), r(c), r(p1));
+                let (inner, outer) = match n.kind {
+                    NukeKind::Mirv => (0.0, 0.0),
+                    k => k.radii(),
+                };
+                Some(NukeMarker {
+                    x: lo.x,
+                    y: lo.y,
+                    w: size.x,
+                    h: size.y,
+                    arc: format!(
+                        "M {:.1} {:.1} Q {:.1} {:.1} {:.1} {:.1}",
+                        a.x, a.y, cc.x, cc.y, b.x, b.y
+                    )
+                    .into(),
+                    hx: head.x,
+                    hy: head.y,
+                    tx: p1.x,
+                    ty: p1.y,
+                    r_in: inner * px_per_tile,
+                    r_out: outer * px_per_tile,
+                    color: color(game.player(n.owner)?.color),
+                    threat: n.target_owner == Some(game.human),
+                    small: n.kind == NukeKind::Warhead || n.kind == NukeKind::Mirv,
+                })
+            })
+            .collect();
+        hud.set_nukes(ModelRc::new(VecModel::from(nukes)));
+        const BLAST_SECS: f32 = 1.6;
+        self.blasts
+            .retain(|b| b.at.elapsed().as_secs_f32() < BLAST_SECS);
+        let blasts: Vec<BlastMarker> = self
+            .blasts
+            .iter()
+            .map(|b| {
+                let at = tile_px(b.tile);
+                let (inner, outer) = b.kind.radii();
+                BlastMarker {
+                    x: at.x,
+                    y: at.y,
+                    r_in: inner * px_per_tile,
+                    r_out: outer * px_per_tile,
+                    k: (b.at.elapsed().as_secs_f32() / BLAST_SECS).min(1.0),
+                }
+            })
+            .collect();
+        hud.set_blasts(ModelRc::new(VecModel::from(blasts)));
+
         // Seçili gemi kartı, menzil halkası ve rota noktaları.
         let mut route_dots = Vec::new();
         if let Some(ship) = self.selected_ship.and_then(|id| game.ship(id)) {
@@ -1432,6 +1621,8 @@ impl State {
                     UnitKind::City => ", şehir",
                     UnitKind::DefensePost => ", savunma noktası",
                     UnitKind::Port => ", liman",
+                    UnitKind::MissileSilo => ", füze silosu",
+                    UnitKind::SamLauncher => ", SAM rampası",
                 });
                 let site = game.site_at(t).map(|st| match st.kind {
                     SiteKind::Mine => format!(
@@ -1551,7 +1742,26 @@ impl State {
         if !self.outcome_shown {
             let outcome = if game.phase == GamePhase::Over {
                 let winner = game.winner().and_then(|id| game.player(id));
+                // Ortak zaferde koalisyonun öteki üyeleri (adlar virgülle).
+                let partners = |except: PlayerId| -> String {
+                    game.winners()
+                        .iter()
+                        .filter(|&&p| p != except)
+                        .filter_map(|&p| game.player(p))
+                        .map(|p| p.name.clone())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                let joint = game.winners().len() > 1;
                 Some(match winner {
+                    Some(_) if joint && game.winners().contains(&game.human) => (
+                        1,
+                        format!(
+                            "{} içinde birlikte kazandınız. Ortakların: {}.",
+                            clock(game.tick),
+                            partners(game.human)
+                        ),
+                    ),
                     Some(w) if w.id == game.human => (
                         1,
                         format!(
@@ -1559,6 +1769,10 @@ impl State {
                             game.rules.win_land_ratio * 100.0,
                             clock(game.tick)
                         ),
+                    ),
+                    Some(w) if joint => (
+                        2,
+                        format!("Koalisyon kazandı: {}, {}.", w.name, partners(w.id)),
                     ),
                     Some(w) => (2, format!("{} dünyayı ele geçirdi.", w.name)),
                     None => (2, "Oyun bitti.".into()),
@@ -1817,6 +2031,29 @@ fn key(state: &mut State, ui: &AppWindow, text: &str) -> bool {
                 Some(Tool::Transport)
             }
         }
+        "s" => {
+            state.tool = if state.tool == Some(Tool::Silo) {
+                None
+            } else {
+                Some(Tool::Silo)
+            }
+        }
+        "a" => {
+            state.tool = if state.tool == Some(Tool::Sam) {
+                None
+            } else {
+                Some(Tool::Sam)
+            }
+        }
+        // N: atom → hidrojen → MIRV → kapalı.
+        "n" => {
+            state.tool = match state.tool {
+                Some(Tool::Nuke(NukeKind::Atom)) => Some(Tool::Nuke(NukeKind::Hydrogen)),
+                Some(Tool::Nuke(NukeKind::Hydrogen)) => Some(Tool::Nuke(NukeKind::Mirv)),
+                Some(Tool::Nuke(_)) => None,
+                _ => Some(Tool::Nuke(NukeKind::Atom)),
+            }
+        }
         "r" => state.retreat_selected_ship(),
         "i" => {
             // İmlecin altındaki ulusun diplomasi kartı.
@@ -1939,14 +2176,7 @@ fn main() -> anyhow::Result<()> {
     on!(on_set_speed, |s, _ui, v| s.speed = v.clamp(1, 3) as u32);
     on!(on_toggle_pause, |s, _ui| s.paused = !s.paused);
     on!(on_build, |s, _ui, what| {
-        let t = match what {
-            1 => Some(Tool::City),
-            2 => Some(Tool::DefensePost),
-            3 => Some(Tool::Port),
-            4 => Some(Tool::Warship),
-            5 => Some(Tool::Transport),
-            _ => None,
-        };
+        let t = Tool::from_code(what);
         s.tool = if s.tool == t { None } else { t };
     });
     on!(on_retreat_ship, |s, _ui| s.retreat_selected_ship());

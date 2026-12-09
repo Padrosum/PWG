@@ -1,5 +1,5 @@
 //! Diplomasi ve ekonomi ölçümü: yapay zekâ oyununda olay sayıları ve gelir.
-//! `cargo run --release -p pbattle-ai --example diplo_lab -- [tohum] [dakika] [zorluk 0-3]`
+//! `cargo run --release -p pbattle-ai --example diplo_lab -- [tohum] [dakika] [zorluk 0-3] [takım 0-4] [genişlik]`
 
 use pbattle_core::{Difficulty, DiploEvent, Game, GamePhase, Rules};
 use pbattle_map::Map;
@@ -14,9 +14,12 @@ fn main() {
         Some("3") => Difficulty::Brutal,
         _ => Difficulty::Normal,
     };
-    let map = Map::generate(seed, 512, 320, 0.42).unwrap();
+    let width: u32 = args.get(5).and_then(|s| s.parse().ok()).unwrap_or(512);
+    let map = Map::generate(seed, width, width * 5 / 8, 0.42).unwrap();
+    let teams: u8 = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(0);
     let rules = Rules {
         difficulty,
+        teams,
         ..Rules::default()
     };
     let mut g = Game::new(map, "Oyuncu".into(), 8, 3, rules, seed);
@@ -35,6 +38,7 @@ fn main() {
         mut sunk,
     ) = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     let mut trade_gold = 0.0;
+    let (mut launched, mut intercepted, mut hits, mut nuked_tiles) = (0, 0, 0, 0u32);
     let ticks = minutes * 600;
     for i in 0..ticks {
         g.tick();
@@ -60,6 +64,20 @@ fn main() {
                     trade_gold += gold
                 }
                 DiploEvent::TradeSunk { .. } => sunk += 1,
+                DiploEvent::NukeLaunched { owner, kind, .. } => {
+                    println!(
+                        "  {} sn: {} fırlattı: {}",
+                        g.tick / 10,
+                        g.player(owner).unwrap().name,
+                        kind.name()
+                    );
+                    launched += 1
+                }
+                DiploEvent::NukeIntercepted { .. } => intercepted += 1,
+                DiploEvent::NukeHit { tiles, .. } => {
+                    hits += 1;
+                    nuked_tiles += tiles
+                }
             }
         }
         if (i + 1) % 600 == 0 {
@@ -72,12 +90,21 @@ fn main() {
             );
         }
         if g.phase == GamePhase::Over {
-            println!("oyun bitti: {} tick", g.tick);
+            let names: Vec<String> = g
+                .winners()
+                .iter()
+                .filter_map(|&p| g.player(p))
+                .map(|p| format!("{} ({:?})", p.name, p.team))
+                .collect();
+            println!("oyun bitti: {} tick, kazanan {}", g.tick, names.join(", "));
             break;
         }
     }
     println!(
         "teklif {req}, kuruldu {formed}, uzatma {renew}, ret {rej}, süre doldu {exp}, ihanet {betray}, ambargo {emb}, bağış {gifts}"
+    );
+    println!(
+        "nükleer: {launched} fırlatma, {intercepted} önleme, {hits} isabet, {nuked_tiles} kare silindi"
     );
     println!(
         "ticaret: {trades} sefer, sefer başı {:.0} altın; batırılan {sunk}",

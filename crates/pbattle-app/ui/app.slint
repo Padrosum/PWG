@@ -9,6 +9,7 @@ export struct BoardRow {
     troops: string,
     me: bool,
     ally: bool,
+    teammate: bool,
     traitor: bool,
 }
 
@@ -38,8 +39,35 @@ export struct Marker {
     y: length,
     size: length,
     color: color,
-    kind: int, // 0 şehir, 1 savunma, 2 liman
+    kind: int, // 0 şehir, 1 savunma, 2 liman, 3 silo, 4 SAM
     building: bool,
+}
+
+// Uçan nükleer başlık: yay (kutu içinde, mantıksal piksel), baş, hedef.
+export struct NukeMarker {
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    arc: string,
+    hx: length,
+    hy: length,
+    tx: length,
+    ty: length,
+    r-in: length,
+    r-out: length,
+    color: color,
+    threat: bool,
+    small: bool,
+}
+
+// Patlama halkası: k 0 → 1 yaşlanır.
+export struct BlastMarker {
+    x: length,
+    y: length,
+    r-in: length,
+    r-out: length,
+    k: float,
 }
 
 export struct ShipMarker {
@@ -134,7 +162,9 @@ export global Hud {
     in property <int> spawn-left;
     in property <int> speed: 1;
     in property <bool> paused;
-    in property <int> build-mode; // 0 yok, 1 şehir, 2 savunma, 3 liman, 4 savaş gemisi, 5 taşıma
+    // 0 yok, 1 şehir, 2 savunma, 3 liman, 4 savaş gemisi, 5 taşıma, 6 silo,
+    // 7 SAM, 8 atom, 9 hidrojen, 10 MIRV
+    in property <int> build-mode;
     in-out property <float> attack-ratio: 0.3;
     in property <string> attack-troops;
     in property <string> city-cost;
@@ -146,6 +176,19 @@ export global Hud {
     in property <bool> port-ok;
     in property <bool> warship-ok;
     in property <bool> transport-ok;
+    in property <bool> nukes-on: true;
+    in property <string> silo-cost;
+    in property <string> sam-cost;
+    in property <bool> silo-ok;
+    in property <bool> sam-ok;
+    in property <bool> atom-ok;
+    in property <bool> hydrogen-ok;
+    in property <bool> mirv-ok;
+    in property <int> silos;
+    in property <int> silos-ready;
+    in property <int> sams;
+    in property <[NukeMarker]> nukes;
+    in property <[BlastMarker]> blasts;
 
     in property <[BoardRow]> board;
     in property <[MapLabel]> labels;
@@ -211,6 +254,7 @@ export global Hud {
     in property <string> diplo-opinion-text;
     in property <bool> diplo-tribe;
     in property <bool> diplo-allied;
+    in property <bool> diplo-team;
     in property <bool> diplo-embargo;
     in property <string> diplo-propose;
     in property <bool> diplo-can-propose;
@@ -263,6 +307,12 @@ export global Hud {
     in-out property <int> opt-supply: 2;
     in-out property <int> opt-site-density: 1;
     in-out property <int> opt-win: 2;
+    in-out property <bool> opt-diplomacy: true;
+    in-out property <int> opt-teams;
+    in-out property <bool> opt-coalition: true;
+    in-out property <int> opt-alliance-len: 1;
+    in-out property <int> opt-betrayal: 1;
+    in-out property <bool> opt-nukes: true;
     in property <string> seed;
     in property <string> preview-caption;
 }
@@ -589,12 +639,70 @@ component CommandDock inherits Panel {
             enabled: Hud.transport-ok;
             clicked => { Act.build(5); }
         }
+        if Hud.nukes-on: Rectangle { height: 1px; background: Theme.line; }
+        if Hud.nukes-on: HorizontalLayout {
+            Label { text: "Stratejik"; horizontal-stretch: 1; }
+            Text {
+                text: Hud.silos == 0 ? "silo yok" : Hud.silos-ready + "/" + Hud.silos + " silo hazır";
+                font-size: 12px;
+                color: Hud.silos-ready > 0 ? Theme.text : Theme.muted;
+            }
+        }
+        if Hud.nukes-on: HorizontalLayout {
+            spacing: 6px;
+            Btn {
+                horizontal-stretch: 1;
+                text: "Silo " + Hud.silo-cost;
+                hint: "S";
+                active: Hud.build-mode == 6;
+                enabled: Hud.silo-ok;
+                clicked => { Act.build(6); }
+            }
+            Btn {
+                horizontal-stretch: 1;
+                text: "SAM " + Hud.sam-cost;
+                hint: "A";
+                active: Hud.build-mode == 7;
+                enabled: Hud.sam-ok;
+                clicked => { Act.build(7); }
+            }
+        }
+        if Hud.nukes-on: HorizontalLayout {
+            spacing: 6px;
+            Btn {
+                horizontal-stretch: 1;
+                text: "Atom 500K";
+                hint: "N";
+                active: Hud.build-mode == 8;
+                enabled: Hud.atom-ok || Hud.build-mode == 8;
+                clicked => { Act.build(8); }
+            }
+            Btn {
+                horizontal-stretch: 1;
+                text: "Hidrojen 2,5M";
+                active: Hud.build-mode == 9;
+                enabled: Hud.hydrogen-ok || Hud.build-mode == 9;
+                clicked => { Act.build(9); }
+            }
+            Btn {
+                horizontal-stretch: 1;
+                text: "MIRV 10M";
+                active: Hud.build-mode == 10;
+                enabled: Hud.mirv-ok || Hud.build-mode == 10;
+                clicked => { Act.build(10); }
+            }
+        }
         if Hud.build-mode != 0: Text {
             text: Hud.build-mode == 1 ? "Kendi toprağında bir kare seç. Şehir ordu sınırını +250K artırır."
                 : Hud.build-mode == 2 ? "Sınıra yakın bir kare seç. 30 kare içinde saldırıları 5 kat pahalı, 3 kat yavaş yapar."
                 : Hud.build-mode == 3 ? "Denize bakan bir kıyı karesi seç. Liman savaş gemisi üretir ve altın getirir."
                 : Hud.build-mode == 4 ? "Devriye için gezilebilir bir su karesi seç. Tamamlanmış limandan çıkar."
                 : Hud.build-mode == 5 ? "Çıkarma için hedef kıyıya tıkla: seçilen güçle taşıma gemisi kalkar."
+                : Hud.build-mode == 6 ? "İç bölgede bir kare seç. Silo nükleer silah fırlatır, her atıştan sonra 30 sn dolar."
+                : Hud.build-mode == 7 ? "Korumak istediğin bölgeye kur. SAM 70 kare içine düşecek atom ve hidrojen bombasını vurur."
+                : Hud.build-mode == 8 ? "Hedefe tıkla. Atom bombası 8 karelik merkezi siler, 18 kareye kadar hasar ve serpinti."
+                : Hud.build-mode == 9 ? "Hedefe tıkla. Hidrojen bombası 24 karelik merkezi siler, 42 kareye kadar etkiler."
+                : Hud.build-mode == 10 ? "Bir ülkeye tıkla. MIRV yolun yarısında onlarca başlığa bölünür; SAM durduramaz."
                 : "Çıkarma için hedef kıyıya tıkla.";
             wrap: word-wrap;
             font-size: 13px;
@@ -765,7 +873,7 @@ component DiploCard inherits Panel {
                 clicked => { Act.diplo-act(4); }
             }
         }
-        if Hud.diplo-allied: Btn {
+        if Hud.diplo-allied && !Hud.diplo-team: Btn {
             text: root.confirm-betray ? "Eminim, ittifakı boz" : "İttifakı boz";
             active: root.confirm-betray;
             clicked => {
@@ -880,7 +988,7 @@ component Board inherits Panel {
                 vertical-alignment: center;
             }
             if row.ally || row.traitor: Text {
-                text: row.ally ? "müttefik" : "hain";
+                text: row.teammate ? "takım" : row.ally ? "müttefik" : "hain";
                 font-size: 12px;
                 color: row.ally ? Theme.muted : Theme.warn;
                 vertical-alignment: center;
@@ -1207,7 +1315,7 @@ component GameScreen inherits Rectangle {
         width: m.size;
         height: m.size;
         opacity: m.building ? 0.5 : 1;
-        if m.kind != 2: Rectangle {
+        if m.kind <= 1: Rectangle {
             width: m.kind == 0 ? parent.width : parent.width * 0.72;
             height: self.width;
             background: m.color;
@@ -1219,6 +1327,43 @@ component GameScreen inherits Rectangle {
             width: parent.width * 0.3;
             height: self.width;
             background: #f5f1e8;
+        }
+        // Silo: koyu kapak üstünde füze.
+        if m.kind == 3: Rectangle {
+            width: parent.width;
+            height: self.width;
+            border-radius: self.width * 0.22;
+            background: #20242a;
+            border-width: max(1.5px, m.size / 8);
+            border-color: m.color;
+            Path {
+                width: parent.width * 0.7;
+                height: parent.height * 0.7;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                fill: #f5f1e8;
+                commands: "M 12 1 L 16 8 L 16 18 L 20 23 L 4 23 L 8 18 L 8 8 Z";
+            }
+        }
+        // SAM: daire içinde yukarı bakan çift ok.
+        if m.kind == 4: Rectangle {
+            width: parent.width;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: m.color;
+            border-width: max(1.5px, m.size / 8);
+            border-color: #f5f1e8;
+            Path {
+                width: parent.width * 0.62;
+                height: parent.height * 0.62;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                stroke: #f5f1e8;
+                stroke-width: max(1.5px, m.size / 9);
+                stroke-line-cap: round;
+                stroke-line-join: round;
+                commands: "M 4 13 L 12 5 L 20 13 M 4 21 L 12 13 L 20 21";
+            }
         }
         if m.kind == 2: Rectangle {
             width: parent.width * 0.96;
@@ -1337,6 +1482,90 @@ component GameScreen inherits Rectangle {
             stroke: #0c0f12d0;
             stroke-width: 2px;
             stroke-style: outside;
+        }
+    }
+
+    // Patlama halkaları: parlama, genişleyen şok dalgası, sönen dış halka.
+    for b in Hud.blasts: Rectangle {
+        x: b.x - b.r-out * 1.2;
+        y: b.y - b.r-out * 1.2;
+        width: b.r-out * 2.4;
+        height: b.r-out * 2.4;
+        Rectangle {
+            width: b.r-in * 2 * (0.6 + 0.4 * b.k);
+            height: self.width;
+            border-radius: self.width / 2;
+            background: #fff4d6.with-alpha(0.85 * (1 - b.k) * (1 - b.k));
+        }
+        Rectangle {
+            width: b.r-out * 2 * (0.3 + 0.9 * b.k);
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: 2px + 3px * (1 - b.k);
+            border-color: #ff8a3d.with-alpha(0.9 * (1 - b.k));
+            background: #ff6a2a.with-alpha(0.18 * (1 - b.k));
+        }
+        Rectangle {
+            width: b.r-out * 2;
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: 1px;
+            border-color: #f5f1e8.with-alpha(0.5 * (1 - b.k));
+        }
+    }
+
+    // Nükleer yörüngeler: hedef halkaları, yay, başlık.
+    for n in Hud.nukes: Rectangle {
+        x: n.x;
+        y: n.y;
+        width: n.w;
+        height: n.h;
+        if !n.small: Rectangle {
+            x: n.tx - n.r-out - parent.x;
+            y: n.ty - n.r-out - parent.y;
+            width: n.r-out * 2;
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: 1.5px;
+            border-color: (n.threat ? #ff5a4e : #f5f1e8).with-alpha(0.7);
+            background: (n.threat ? #ff5a4e : #f5f1e8).with-alpha(0.06);
+            Rectangle {
+                width: n.r-in * 2;
+                height: self.width;
+                border-radius: self.width / 2;
+                border-width: 1px;
+                border-color: (n.threat ? #ff5a4e : #f5f1e8).with-alpha(0.55);
+            }
+        }
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: parent.width / 1px;
+            viewbox-height: parent.height / 1px;
+            commands: n.arc;
+            stroke: #10141a.with-alpha(0.6);
+            stroke-width: n.small ? 2px : 4px;
+            stroke-line-cap: round;
+        }
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: parent.width / 1px;
+            viewbox-height: parent.height / 1px;
+            commands: n.arc;
+            stroke: n.threat ? #ff5a4e : n.color;
+            stroke-width: n.small ? 1px : 2px;
+            stroke-line-cap: round;
+        }
+        Rectangle {
+            x: n.hx - parent.x - self.width / 2;
+            y: n.hy - parent.y - self.height / 2;
+            width: n.small ? 5px : 9px;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: #fff4d6;
+            border-width: n.small ? 1px : 2px;
+            border-color: n.threat ? #ff5a4e : n.color;
         }
     }
 
@@ -1545,6 +1774,7 @@ component GameScreen inherits Rectangle {
             HelpRow { keys: ["Q", "E"]; what: "Yayılma gücünü %5 azalt, artır"; }
             HelpRow { keys: ["C", "D", "P"]; what: "Şehir, savunma noktası, liman kur"; }
             HelpRow { keys: ["W", "T", "R"]; what: "Savaş gemisi, deniz çıkarması, geri çekil"; }
+            HelpRow { keys: ["S", "A", "N"]; what: "Füze silosu, SAM rampası; N: atom, hidrojen, MIRV arasında geç"; }
             HelpRow { mouse: "Sağ tık"; what: "Ulusun diplomasi kartı; inşadan çık; seçili savaş gemisini taşı"; }
             HelpRow { keys: ["I"]; what: "İmlecin altındaki ulusla diplomasi (liderler tablosunda tıkla da olur)"; }
             HelpRow { keys: ["Boşluk", "1", "2", "3"]; what: "Duraklat, oyun hızı"; }
@@ -1861,6 +2091,48 @@ component SettingsCard inherits Panel {
                     Segmented {
                         options: ["%60", "%70", "%80", "%90"];
                         value <=> Hud.opt-win;
+                        changed => { root.changed(); }
+                    }
+                }
+                OptRow {
+                    name: "Takımlar";
+                    note: "Takım arkadaşları süresiz müttefik; takımın toprağı birlikte sayılır.";
+                    Segmented {
+                        options: ["Yok", "2", "3", "4"];
+                        value <=> Hud.opt-teams;
+                        changed => { root.changed(); }
+                    }
+                }
+                OptRow {
+                    name: "Diplomasi";
+                    note: "İttifak, bağış ve ambargo. Takım oyununda ittifaklar takımlardır.";
+                    Toggle { checked <=> Hud.opt-diplomacy; toggled => { root.changed(); } }
+                }
+                OptRow {
+                    name: "Nükleer silahlar";
+                    note: "Füze silosu, SAM rampası, atom, hidrojen ve MIRV.";
+                    Toggle { checked <=> Hud.opt-nukes; toggled => { root.changed(); } }
+                }
+                OptRow {
+                    name: "Ortak zafer";
+                    note: "Sağ kalan herkes müttefikse birlikte kazanır.";
+                    Toggle { checked <=> Hud.opt-coalition; toggled => { root.changed(); } }
+                }
+                OptRow {
+                    name: "İttifak süresi";
+                    note: "Son dakikada uzatılabilir.";
+                    Segmented {
+                        options: ["3 dk", "5 dk", "8 dk"];
+                        value <=> Hud.opt-alliance-len;
+                        changed => { root.changed(); }
+                    }
+                }
+                OptRow {
+                    name: "İhanet bedeli";
+                    note: "Hain damgasının süresi ve savunmaya etkisi.";
+                    Segmented {
+                        options: ["Hafif", "Olağan", "Ağır"];
+                        value <=> Hud.opt-betrayal;
                         changed => { root.changed(); }
                     }
                 }

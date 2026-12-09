@@ -36,6 +36,18 @@ pub struct Settings {
     pub site_density: u8,
     /// 0 %60, 1 %70, 2 %80, 3 %90.
     pub win: u8,
+    /// Diplomasi (ittifak, ambargo, bağış) açık.
+    pub diplomacy: bool,
+    /// 0 herkes tek, 1: 2 takım, 2: 3 takım, 3: 4 takım.
+    pub teams: u8,
+    /// Ortak zafer: sağ kalan herkes müttefikse birlikte kazanır.
+    pub coalition: bool,
+    /// İttifak süresi: 0: 3 dk, 1: 5 dk, 2: 8 dk.
+    pub alliance_len: u8,
+    /// İhanet bedeli: 0 hafif, 1 olağan, 2 ağır.
+    pub betrayal: u8,
+    /// Füze silosu, SAM ve nükleer silahlar.
+    pub nukes: bool,
 }
 
 impl Default for Settings {
@@ -59,6 +71,12 @@ impl Default for Settings {
             supply: 2,
             site_density: 1,
             win: 2,
+            diplomacy: true,
+            teams: 0,
+            coalition: true,
+            alliance_len: 1,
+            betrayal: 1,
+            nukes: true,
         }
     }
 }
@@ -114,6 +132,14 @@ impl Settings {
         rules.supply_range = [0, 55, 35, 22][self.supply.min(3) as usize];
         rules.site_density = [0.5, 1.0, 1.6][self.site_density.min(2) as usize];
         rules.win_land_ratio = [0.6, 0.7, 0.8, 0.9][self.win.min(3) as usize];
+        rules.diplomacy = self.diplomacy;
+        rules.teams = [0, 2, 3, 4][self.teams.min(3) as usize];
+        rules.coalition_win = self.coalition;
+        rules.alliance_ticks = [1_800, 3_000, 4_800][self.alliance_len.min(2) as usize];
+        let (ticks, mult) = [(200, 0.75), (450, 0.5), (900, 0.35)][self.betrayal.min(2) as usize];
+        rules.traitor_ticks = ticks;
+        rules.traitor_defense_mult = mult;
+        rules.nukes = self.nukes;
     }
 }
 
@@ -137,5 +163,13 @@ mod tests {
         Settings::default().apply_rules(&mut rules);
         assert_eq!(rules.supply_range, Rules::default().supply_range);
         assert_eq!(rules.win_land_ratio, Rules::default().win_land_ratio);
+        assert_eq!(rules.alliance_ticks, Rules::default().alliance_ticks);
+        assert_eq!(rules.traitor_ticks, Rules::default().traitor_ticks);
+        assert_eq!(
+            rules.traitor_defense_mult,
+            Rules::default().traitor_defense_mult
+        );
+        assert_eq!(rules.teams, 0);
+        assert!(rules.diplomacy && rules.coalition_win);
     }
 }

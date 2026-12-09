@@ -29,12 +29,19 @@ pub struct Player {
     pub built_cities: u32,
     pub built_defense_posts: u32,
     pub built_ports: u32,
+    #[serde(default)]
+    pub built_silos: u32,
+    #[serde(default)]
+    pub built_sams: u32,
     /// Ticaret gelirinin tick başına kayan ortalaması.
     #[serde(default)]
     pub trade_rate: f64,
     /// Oyun boyunca ticaretten kazanılan altın.
     #[serde(default)]
     pub trade_total: f64,
+    /// Takım modunda takımı (0 insanın takımı); kabileler takımsız.
+    #[serde(default)]
+    pub team: Option<u8>,
 }
 
 impl Player {
@@ -54,8 +61,22 @@ impl Player {
             built_cities: 0,
             built_defense_posts: 0,
             built_ports: 0,
+            built_silos: 0,
+            built_sams: 0,
             trade_rate: 0.0,
             trade_total: 0.0,
+            team: None,
+        }
+    }
+
+    /// Bu türden kurduğu yapı sayısı (maliyet basamağı).
+    pub fn built(&self, what: crate::Buildable) -> u32 {
+        match what {
+            crate::Buildable::City => self.built_cities,
+            crate::Buildable::DefensePost => self.built_defense_posts,
+            crate::Buildable::Port => self.built_ports,
+            crate::Buildable::MissileSilo => self.built_silos,
+            crate::Buildable::SamLauncher => self.built_sams,
         }
     }
 

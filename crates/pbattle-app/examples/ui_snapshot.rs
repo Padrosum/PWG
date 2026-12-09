@@ -98,6 +98,7 @@ fn main() -> anyhow::Result<()> {
                 .map(|(i, &(n, c, sh, tr, me))| BoardRow {
                     id: i as i32,
                     ally: i == 2,
+                    teammate: false,
                     traitor: false,
                     rank: i as i32 + 1,
                     name: n.into(),
@@ -185,6 +186,72 @@ fn main() -> anyhow::Result<()> {
                 e("Madenler", "+400"),
                 e("Ticaret", "+210"),
                 e("Toplam", "+3,1K"),
+            ])));
+        }),
+    ));
+    // Stratejik silahlar: araç çubuğu, uçan bombalar, patlama halkaları.
+    shots.push((
+        "oyun-nukleer".into(),
+        Box::new(|h: &Hud| {
+            h.set_diplo_open(false);
+            h.set_req_visible(false);
+            h.set_econ_hover(false);
+            h.set_preview_show(false);
+            h.set_silos(2);
+            h.set_silos_ready(1);
+            h.set_sams(1);
+            h.set_silo_cost("2M".into());
+            h.set_sam_cost("1,5M".into());
+            h.set_silo_ok(true);
+            h.set_sam_ok(true);
+            h.set_atom_ok(true);
+            h.set_hydrogen_ok(true);
+            h.set_mirv_ok(false);
+            h.set_build_mode(9);
+            let red = slint::Color::from_rgb_u8(0xd0, 0x5a, 0x7a);
+            let me = slint::Color::from_rgb_u8(0x5a, 0x9a, 0xd0);
+            h.set_nukes(slint::ModelRc::new(slint::VecModel::from(vec![
+                NukeMarker {
+                    x: 520.0,
+                    y: 180.0,
+                    w: 420.0,
+                    h: 300.0,
+                    arc: "M 6 290 Q 210 6 414 200".into(),
+                    hx: 650.0,
+                    hy: 290.0,
+                    tx: 934.0,
+                    ty: 380.0,
+                    r_in: 48.0,
+                    r_out: 84.0,
+                    color: me,
+                    threat: false,
+                    small: false,
+                },
+                NukeMarker {
+                    x: 980.0,
+                    y: 300.0,
+                    w: 260.0,
+                    h: 260.0,
+                    arc: "M 250 250 Q 130 6 10 190".into(),
+                    hx: 1100.0,
+                    hy: 430.0,
+                    tx: 990.0,
+                    ty: 490.0,
+                    r_in: 16.0,
+                    r_out: 36.0,
+                    color: red,
+                    threat: true,
+                    small: false,
+                },
+            ])));
+            h.set_blasts(slint::ModelRc::new(slint::VecModel::from(vec![
+                BlastMarker {
+                    x: 760.0,
+                    y: 600.0,
+                    r_in: 32.0,
+                    r_out: 72.0,
+                    k: 0.35,
+                },
             ])));
         }),
     ));

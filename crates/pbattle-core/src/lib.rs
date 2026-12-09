@@ -10,6 +10,7 @@ mod diplomacy;
 mod economy;
 mod game;
 mod naval;
+mod nuclear;
 mod player;
 mod rng;
 mod site;
@@ -23,6 +24,7 @@ pub use diplomacy::{
 pub use economy::Income;
 pub use game::{ActionError, Game, GamePhase, GameStats, PlanEstimate, TickReport};
 pub use naval::{Shell, Ship, ShipKind};
+pub use nuclear::{Nuke, NukeKind};
 pub use player::{Player, PlayerKind};
 pub use rng::Pcg32;
 pub use site::{Site, SiteKind};

@@ -8,3 +8,6 @@ license.workspace = true
 pbattle-map.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+ron.workspace = true
