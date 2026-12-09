@@ -1,5 +1,5 @@
-use pbattle_core::{Game, GamePhase, Rules};
-use pbattle_map::Map;
+use pbattle_core::{Game, GamePhase, Plan, Rules};
+use pbattle_map::{LAND_BIT, Map, RIVER_BIT};
 
 fn small_game(seed: u64) -> Game {
     let map = Map::generate(seed, 192, 128, 0.5).unwrap();
@@ -389,7 +389,7 @@ fn naval_simulation_is_deterministic() {
 // --- Stratejik noktalar, yükseklik ve hedefli saldırı ---
 
 use pbattle_core::SiteKind;
-use pbattle_map::{LAND_BIT, Terrain};
+use pbattle_map::Terrain;
 
 fn site_game(seed: u64) -> Game {
     let map = Map::generate(seed, 512, 320, 0.5).unwrap();
@@ -450,14 +450,17 @@ fn captured_sites_pay_out() {
     g.tick();
     let base_income = g.player(0).unwrap().gold - g0;
     let cap_before = g.max_troops(0);
+    let land_before = g.income(0).land;
 
     for t in [mine, town, fort] {
         g.conquer(t, 0);
     }
+    // Toprak geliri de büyüyen ülkeyle artar; onu ayır.
+    let land_gain = g.income(0).land - land_before;
     let g1 = g.player(0).unwrap().gold;
     g.tick();
     let income = g.player(0).unwrap().gold - g1;
-    assert!((income - base_income - g.rules.mine_gold_per_tick).abs() < 1e-6);
+    assert!((income - base_income - land_gain - g.rules.mine_gold_per_tick).abs() < 1e-6);
     assert!(g.max_troops(0) - cap_before >= g.rules.town_troop_cap - 1.0);
     let (loss, speed) = g.defense_modifiers(fort, 0);
     assert_eq!(
@@ -589,4 +592,307 @@ fn finished_attack_leaves_no_holes() {
         })
         .count();
     assert_eq!(holes, 0, "kuşatılmış boş kare kaldı");
+}
+
+fn flat_game_with(w: u32, h: u32, rules: Rules, tile: impl Fn(u32, u32) -> u8) -> Game {
+    let mut data = vec![0u8; (w * h) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            data[(y * w + x) as usize] = LAND_BIT | tile(x, y);
+        }
+    }
+    let map = Map::from_terrain(w, h, data).unwrap();
+    let mut g = Game::new(map, "Oyuncu".into(), 1, 0, rules, 7);
+    g.phase = GamePhase::Playing;
+    g
+}
+
+/// Batıdan doğuya tarafsız yayılma `ticks` sonunda nehrin (x=20) ötesinde
+/// kaç kare aldı.
+fn beyond_river(river: bool) -> usize {
+    let rules = Rules {
+        win_land_ratio: 2.0,
+        ..Rules::default()
+    };
+    let mut g = flat_game_with(60, 20, rules, |x, _| {
+        2 | if river && x == 20 { RIVER_BIT } else { 0 }
+    });
+    for y in 0..20 {
+        for x in 0..2 {
+            let t = g.map.idx(x, y);
+            g.conquer(t, 0);
+        }
+    }
+    g.player_mut(0).unwrap().troops = 200_000.0;
+    g.attack_toward(0, None, 0.4, None).unwrap();
+    for _ in 0..60 {
+        g.tick();
+    }
+    g.tiles_of(0).filter(|&t| g.map.x(t) > 20).count()
+}
+
+#[test]
+fn rivers_slow_crossings_and_feed_their_owners() {
+    let dry = beyond_river(false);
+    let wet = beyond_river(true);
+    assert!(dry > 0, "nehirsiz harita yayılmalı");
+    assert!(
+        (wet as f64) < dry as f64 * 0.9,
+        "nehir geçişi yavaşlatmalı: nehirli {wet}, nehirsiz {dry}"
+    );
+
+    let rules = Rules {
+        win_land_ratio: 2.0,
+        ..Rules::default()
+    };
+    let mut g = flat_game_with(30, 10, rules, |x, _| {
+        2 | if x == 15 { RIVER_BIT } else { 0 }
+    });
+    assert_eq!(g.river_tiles().len(), 10);
+    // İki oyuncunun da toprağı olsun; yoksa tek kalan kazanır, oyun biter.
+    for y in 0..10 {
+        let t = g.map.idx(0, y);
+        g.conquer(t, 0);
+        let t = g.map.idx(29, y);
+        g.conquer(t, 1);
+    }
+    g.player_mut(0).unwrap().spawned = true;
+    g.player_mut(1).unwrap().spawned = true;
+    g.tick();
+    let g0 = g.player(0).unwrap().gold;
+    g.tick();
+    let base = g.player(0).unwrap().gold - g0;
+    let land_before = g.income(0).land;
+    for y in 0..10 {
+        let t = g.map.idx(15, y);
+        g.conquer(t, 0);
+    }
+    assert_eq!(g.river_count_of(0), 10);
+    let land_gain = g.income(0).land - land_before;
+    let g1 = g.player(0).unwrap().gold;
+    g.tick();
+    let income = g.player(0).unwrap().gold - g1;
+    assert!(
+        (income - base - land_gain - 10.0 * g.rules.river_gold_per_tile).abs() < 1e-6,
+        "gelir {income}, taban {base}"
+    );
+}
+
+/// Batıdaki oyuncu doğudaki ulusa saldırır; `(ilerleme, harcanan asker)`.
+const ATTACKER: f64 = 200_000.0;
+
+fn deep_push(supply_range: u32, town_at: Option<u32>) -> (u32, f64, u32) {
+    let rules = Rules {
+        supply_range,
+        site_density: 0.0,
+        win_land_ratio: 2.0,
+        ..Rules::default()
+    };
+    let (w, h) = (200u32, 12u32);
+    let mut g = flat_game_with(w, h, rules, |_, _| 2);
+    for y in 0..h {
+        for x in 0..w {
+            let t = g.map.idx(x, y);
+            g.conquer(t, if x < 2 { 0 } else { 1 });
+        }
+    }
+    if let Some(x) = town_at {
+        g.add_site(SiteKind::Town, g.map.idx(x, h / 2));
+    }
+    g.player_mut(1).unwrap().troops = 60_000.0;
+    g.player_mut(0).unwrap().troops = ATTACKER;
+    let before = g.player(0).unwrap().troops;
+    g.attack_toward(0, Some(1), 0.5, None).unwrap();
+    let sent = before - g.player(0).unwrap().troops;
+    let mut depth = 0;
+    for _ in 0..400 {
+        g.tick();
+        if let Some((d, _)) = g.supply_status(0, 1) {
+            depth = depth.max(d);
+        }
+        if g.attacks().is_empty() {
+            break;
+        }
+    }
+    let reach = g.tiles_of(0).map(|t| g.map.x(t)).max().unwrap();
+    let left: f64 = g
+        .attacks()
+        .iter()
+        .filter(|a| a.attacker == 0)
+        .map(|a| a.troops)
+        .sum();
+    (reach, sent - left, depth)
+}
+
+#[test]
+fn supply_lines_make_deep_pushes_costly() {
+    assert_eq!(Rules::default().supply_factor(10), 1.0);
+    assert!(Rules::default().supply_factor(70) > 1.9);
+    assert_eq!(
+        Rules {
+            supply_range: 0,
+            ..Rules::default()
+        }
+        .supply_factor(500),
+        1.0
+    );
+
+    // Aynı asker: ikmal açıkken cephe daha kısa mesafede tükenir.
+    let (reach_free, _, _) = deep_push(0, None);
+    let (reach_supply, _, depth) = deep_push(35, None);
+    assert!(depth > 35, "ikmal derinliği izlenmeli: {depth}");
+    assert!(
+        (reach_supply as f64) < reach_free as f64 * 0.9,
+        "ikmalli {reach_supply}, ikmalsiz {reach_free}"
+    );
+    // Yol üstündeki kasaba ileri üs olur: cephe daha uzağa gider.
+    let (reach_town, _, _) = deep_push(35, Some(40));
+    assert!(
+        reach_town > reach_supply,
+        "kasabayla {reach_town}, kasabasız {reach_supply}"
+    );
+}
+
+/// Fetih parıltısı için her el değiştiren kare o tickin damgasını alır.
+#[test]
+fn conquered_tiles_carry_the_tick_stamp() {
+    let rules = Rules {
+        win_land_ratio: 2.0,
+        ..Rules::default()
+    };
+    let mut g = flat_game_with(40, 10, rules, |_, _| 2);
+    assert!(g.change_stamps().is_empty());
+    for y in 0..10 {
+        let t = g.map.idx(0, y);
+        g.conquer(t, 0);
+    }
+    g.player_mut(0).unwrap().troops = 50_000.0;
+    g.attack_toward(0, None, 0.5, None).unwrap();
+    for _ in 0..5 {
+        g.tick();
+    }
+    let stamps = g.change_stamps();
+    assert_eq!(stamps.len(), 400);
+    let newest = Game::stamp(g.tick - 1);
+    assert!(
+        stamps.contains(&newest),
+        "son tickte alınan karenin damgası olmalı"
+    );
+    let untouched = g.map.idx(39, 9);
+    assert_eq!(stamps[untouched as usize], 0);
+    assert_eq!(Game::stamp(65_535), 1, "damga 16 bitte döner, 0'a düşmez");
+}
+
+/// Oyuncu 0 batı şeridinde, (isteğe bağlı) oyuncu 1 doğu yarıda.
+fn plan_game(enemy: bool) -> Game {
+    let rules = Rules {
+        win_land_ratio: 2.0,
+        ..Rules::default()
+    };
+    let mut g = flat_game_with(60, 30, rules, |_, _| 2);
+    for y in 0..30 {
+        for x in 0..3 {
+            let t = g.map.idx(x, y);
+            g.conquer(t, 0);
+        }
+        if enemy {
+            for x in 3..60 {
+                let t = g.map.idx(x, y);
+                g.conquer(t, 1);
+            }
+        }
+    }
+    g.player_mut(0).unwrap().spawned = true;
+    g.player_mut(1).unwrap().spawned = true;
+    if !enemy {
+        // Tek doğmuş oyuncu kalırsa oyun biter; ikinciye uzakta bir kare ver.
+        let t = g.map.idx(59, 29);
+        g.conquer(t, 1);
+    }
+    g.player_mut(0).unwrap().troops = 60_000.0;
+    g.player_mut(1).unwrap().troops = 20_000.0;
+    g
+}
+
+fn run_until_idle(g: &mut Game, attacker: u16) -> u32 {
+    let mut ticks = 0;
+    while g.attacks().iter().any(|a| a.attacker == attacker) && ticks < 3000 {
+        g.tick();
+        ticks += 1;
+    }
+    ticks
+}
+
+#[test]
+fn zone_plan_takes_the_region_and_stops() {
+    for enemy in [false, true] {
+        let mut g = plan_game(enemy);
+        let target = enemy.then_some(1);
+        let center = g.map.idx(22, 15);
+        let est = g
+            .estimate_plan(0, target, Plan::Zone, center, 5)
+            .expect("tahmin");
+        assert!(est.reaches && est.affordable, "{enemy}: {est:?}");
+        assert!(est.tiles >= 78, "daire + koridor alınmalı: {est:?}");
+        g.attack_plan(0, target, Plan::Zone, center, 5, est.troops)
+            .unwrap();
+        let ticks = run_until_idle(&mut g, 0);
+        assert!(ticks < 3000, "plan bitmeli");
+        let mine = |g: &Game, x, y| g.owner_at(g.map.idx(x, y)) == Some(0);
+        for (x, y) in [(22, 15), (26, 15), (22, 11), (18, 18)] {
+            assert!(mine(&g, x, y), "{enemy}: bölge içi ({x},{y}) alınmalı");
+        }
+        for (x, y) in [(22, 2), (40, 15), (22, 28), (8, 2)] {
+            assert!(!mine(&g, x, y), "{enemy}: bölge dışı ({x},{y}) alınmamalı");
+        }
+    }
+}
+
+#[test]
+fn strike_plan_reaches_the_target_through_a_narrow_corridor() {
+    let mut g = plan_game(true);
+    let center = g.map.idx(40, 15);
+    let est = g
+        .estimate_plan(0, Some(1), Plan::Strike, center, 0)
+        .expect("tahmin");
+    assert!(est.reaches && est.affordable, "{est:?}");
+    let before = g.player(0).unwrap().tiles;
+    g.attack_plan(0, Some(1), Plan::Strike, center, 0, est.troops)
+        .unwrap();
+    run_until_idle(&mut g, 0);
+    assert_eq!(g.owner_at(center), Some(0), "hedef alınmalı");
+    let gained = g.player(0).unwrap().tiles - before;
+    // 37 karelik koridor (5 geniş) ve hedef çevresi: yayılmadan çok dar.
+    assert!(gained < 320, "hücum dar kalmalı, {gained} kare aldı");
+    assert_eq!(g.owner_at(g.map.idx(10, 2)), Some(1), "kanat alınmamalı");
+}
+
+#[test]
+fn front_arrows_point_outward_along_the_front() {
+    let rules = Rules {
+        win_land_ratio: 2.0,
+        ..Rules::default()
+    };
+    let mut g = flat_game_with(60, 60, rules, |_, _| 2);
+    // Ortada 12×12 ülke; tarafsız yayılmanın cephesi dört yanı sarar. Eski
+    // ok tek ortalamayla ülkenin ortasına düşüyordu.
+    for y in 24..36 {
+        for x in 24..36 {
+            let t = g.map.idx(x, y);
+            g.conquer(t, 0);
+        }
+    }
+    g.player_mut(0).unwrap().troops = 50_000.0;
+    g.attack_toward(0, None, 0.5, None).unwrap();
+    for _ in 0..3 {
+        g.tick();
+    }
+    let a = g.attacks().iter().find(|a| a.attacker == 0).unwrap();
+    let arrows = a.front_arrows(&g, 8);
+    assert!(arrows.len() >= 4, "her yanda ok olmalı: {}", arrows.len());
+    for ar in &arrows {
+        let (ox, oy) = (ar.x - 30.0, ar.y - 30.0);
+        let out = (ox * ar.dx + oy * ar.dy) / (ox * ox + oy * oy).sqrt();
+        assert!(out > 0.5, "ok dışarı bakmalı: {ar:?}");
+    }
 }

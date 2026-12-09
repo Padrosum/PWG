@@ -27,6 +27,14 @@ pub enum ShipKind {
         regen_delay: u32,
         target_ship: Option<u32>,
     },
+    /// Ticaret gemisi: kendi limanından başka bir ulusun limanına mal taşır;
+    /// varınca iki taraf da `gold` kazanır.
+    Trade {
+        origin_port: u32,
+        dest_port: u32,
+        dest_owner: PlayerId,
+        gold: f64,
+    },
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -65,6 +73,18 @@ impl Ship {
         matches!(self.kind, ShipKind::Transport { .. })
     }
 
+    pub fn is_trade(&self) -> bool {
+        matches!(self.kind, ShipKind::Trade { .. })
+    }
+
+    /// Ticaret gemisinin yükü (varışta iki tarafa ödenecek altın).
+    pub fn cargo(&self) -> f64 {
+        match self.kind {
+            ShipKind::Trade { gold, .. } => gold,
+            _ => 0.0,
+        }
+    }
+
     pub fn is_retreating(&self) -> bool {
         matches!(
             self.kind,
@@ -78,28 +98,28 @@ impl Ship {
     pub fn troops(&self) -> f64 {
         match self.kind {
             ShipKind::Transport { troops, .. } => troops,
-            ShipKind::Warship { .. } => 0.0,
+            _ => 0.0,
         }
     }
 
     pub fn veterancy(&self) -> u8 {
         match self.kind {
             ShipKind::Warship { veterancy, .. } => veterancy,
-            ShipKind::Transport { .. } => 0,
+            _ => 0,
         }
     }
 
     pub fn kills(&self) -> u32 {
         match self.kind {
             ShipKind::Warship { kills, .. } => kills,
-            ShipKind::Transport { .. } => 0,
+            _ => 0,
         }
     }
 
     pub fn patrol_center(&self) -> Option<u32> {
         match self.kind {
             ShipKind::Warship { patrol_center, .. } => Some(patrol_center),
-            ShipKind::Transport { .. } => None,
+            _ => None,
         }
     }
 
@@ -111,7 +131,7 @@ impl Ship {
                 retreating,
                 ..
             } => Some(if retreating { origin_shore } else { dest_shore }),
-            ShipKind::Warship { .. } => None,
+            _ => None,
         }
     }
 
@@ -152,7 +172,7 @@ impl Ship {
                     rules.warship_range
                 }
             }
-            ShipKind::Transport { .. } => 0.0,
+            _ => 0.0,
         }
     }
 
@@ -167,7 +187,7 @@ impl Ship {
                 };
                 rules.warship_damage * mult
             }
-            ShipKind::Transport { .. } => 0.0,
+            _ => 0.0,
         }
     }
 
@@ -189,6 +209,7 @@ impl Ship {
                 };
                 rules.warship_speed * mult
             }
+            ShipKind::Trade { .. } => rules.trade_ship_speed,
         }
     }
 
@@ -202,7 +223,7 @@ impl Ship {
                 };
                 ((rules.warship_reload_ticks as f32 * mult).round() as u32).max(4)
             }
-            ShipKind::Transport { .. } => u32::MAX,
+            _ => u32::MAX,
         }
     }
 
@@ -459,6 +480,9 @@ impl Game {
             if p.is_immune(self.tick) {
                 return Err(ActionError::Immune);
             }
+            if self.allied(attacker, t) {
+                return Err(ActionError::Allied);
+            }
         }
 
         let comp = self
@@ -477,6 +501,7 @@ impl Game {
             .ok_or(ActionError::NoSeaRoute)?;
 
         self.player_mut(attacker).unwrap().troops -= send;
+        self.note_aggression(attacker, target_owner);
         let id = self.alloc_ship_id();
         let x = self.map.x(origin_water) as f32 + 0.5;
         let y = self.map.y(origin_water) as f32 + 0.5;
@@ -591,7 +616,7 @@ impl Game {
                     origin_water,
                     ..
                 } => (s.current_tile(&self.map), origin_shore, origin_water),
-                ShipKind::Warship { .. } => return Err(ActionError::InvalidShip),
+                _ => return Err(ActionError::InvalidShip),
             }
         };
 
@@ -664,6 +689,7 @@ impl Game {
             x: f32,
             y: f32,
             warship: bool,
+            trade: bool,
             comp: Option<u32>,
         }
         let snaps: Vec<ShipSnap> = {
@@ -678,11 +704,40 @@ impl Game {
                         x: s.x,
                         y: s.y,
                         warship: s.is_warship(),
+                        trade: s.is_trade(),
                         comp: nav.water_component(t),
                     }
                 })
                 .collect()
         };
+
+        // Savaş gemisi kime ateş eder: müttefike asla; ticaret gemisine yalnız
+        // savaştığı ya da ambargo koyduğu ulusunkine (abluka).
+        let war_pairs: Vec<(PlayerId, PlayerId)> = self
+            .attacks()
+            .iter()
+            .filter_map(|a| a.target.map(|t| (a.attacker, t)))
+            .chain(self.ships().iter().filter_map(|s| match &s.kind {
+                ShipKind::Transport {
+                    target_owner: Some(t),
+                    ..
+                } => Some((s.owner, *t)),
+                _ => None,
+            }))
+            .collect();
+        let hostile = |game: &Game, me: PlayerId, other: PlayerId, trade: bool| -> bool {
+            if game.allied(me, other) {
+                return false;
+            }
+            if !trade {
+                return true;
+            }
+            game.diplomacy().embargoes(me, other)
+                || war_pairs
+                    .iter()
+                    .any(|&(a, b)| (a == me && b == other) || (a == other && b == me))
+        };
+        let mut arrived: Vec<(u32, PlayerId, u32, PlayerId, f64)> = Vec::new();
 
         let tick = self.tick;
         let ship_count = self.ships().len();
@@ -718,6 +773,16 @@ impl Game {
                                 landed.push((ship_id, owner, dest_shore, troops));
                             }
                         }
+                    }
+                }
+                ShipKind::Trade {
+                    dest_port,
+                    dest_owner,
+                    gold,
+                    ..
+                } => {
+                    if reached {
+                        arrived.push((ship_id, owner, dest_port, dest_owner, gold));
                     }
                 }
                 ShipKind::Warship {
@@ -769,7 +834,10 @@ impl Game {
                     let mut best_chase: Option<(f32, u32, f32, f32)> = None;
 
                     for other in &snaps {
-                        if other.owner == owner || other.comp != comp {
+                        if other.owner == owner
+                            || other.comp != comp
+                            || !hostile(self, owner, other.owner, other.trade)
+                        {
                             continue;
                         }
                         if self
@@ -901,6 +969,12 @@ impl Game {
             }
         }
 
+        // Limana varan ticaret gemileri.
+        for (ship_id, owner, dest_port, dest_owner, gold) in arrived {
+            remove_ids.push(ship_id);
+            self.deliver_trade(owner, dest_port, dest_owner, gold);
+        }
+
         // Kıyıya ulaşan çıkarmaları çöz.
         for (ship_id, owner, dest_shore, troops) in landed {
             remove_ids.push(ship_id);
@@ -1028,7 +1102,7 @@ impl Game {
         }
 
         let mut sunk_ids: Vec<u32> = Vec::new();
-        let mut kills_to_credit: Vec<(u32, PlayerId, bool)> = Vec::new();
+        let mut kills_to_credit: Vec<(u32, PlayerId, bool, f64)> = Vec::new();
 
         for (target_id, shooter_id, shooter_owner, dmg) in hits {
             if sunk_ids.contains(&target_id) {
@@ -1038,6 +1112,8 @@ impl Game {
                 continue;
             };
             let was_warship = self.ships()[idx].is_warship();
+            let victim = self.ships()[idx].owner;
+            let cargo = self.ships()[idx].cargo();
             let ship = self.ship_mut_by_index(idx).unwrap();
             ship.hp -= dmg;
             if let ShipKind::Warship {
@@ -1048,7 +1124,10 @@ impl Game {
             }
             if ship.hp <= 0.0 {
                 sunk_ids.push(target_id);
-                kills_to_credit.push((shooter_id, shooter_owner, was_warship));
+                kills_to_credit.push((shooter_id, shooter_owner, was_warship, cargo));
+                if cargo > 0.0 {
+                    self.note_trade_sunk(victim, shooter_owner, cargo);
+                }
             }
         }
 
@@ -1056,7 +1135,7 @@ impl Game {
             self.retain_ships(|s| !sunk_ids.contains(&s.id));
         }
 
-        for (shooter_id, shooter_owner, was_warship) in kills_to_credit {
+        for (shooter_id, shooter_owner, was_warship, cargo) in kills_to_credit {
             // Gazilik terfisi.
             if let Some(idx) = self.ships().iter().position(|s| s.id == shooter_id) {
                 let ship = self.ship_mut_by_index(idx).unwrap();
@@ -1080,7 +1159,14 @@ impl Game {
             if let Some(p) = self.player_mut(shooter_owner)
                 && p.alive
             {
-                let bounty = if was_warship { 75_000.0 } else { 25_000.0 };
+                // Batırılan ticaret gemisinin yükünün yarısı ganimettir.
+                let bounty = if was_warship {
+                    75_000.0
+                } else if cargo > 0.0 {
+                    cargo * 0.5
+                } else {
+                    25_000.0
+                };
                 p.gold = (p.gold + bounty).min(max_gold);
             }
         }

@@ -1,7 +1,77 @@
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashSet};
+use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use crate::{Game, PlayerId};
+
+/// Saldırı planı.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Plan {
+    /// Cephe bütün sınır boyunca yayılır (tıklanan yer varsa ona doğru eğilir).
+    #[default]
+    Spread,
+    /// Dar koridorla hedef kareye yüklenir, hedef ve çevresi alınınca durur.
+    Strike,
+    /// Tıklanan noktanın çevresindeki bölgeyi alır ve durur; artan asker döner.
+    Zone,
+}
+
+impl Plan {
+    pub const ALL: [Plan; 3] = [Plan::Spread, Plan::Strike, Plan::Zone];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Plan::Spread => "Yayıl",
+            Plan::Strike => "Hücum",
+            Plan::Zone => "Bölge",
+        }
+    }
+}
+
+/// Planlı saldırının sınırı: merkez çevresinde daire ve saldırganın
+/// toprağından merkeze uzanan koridor.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Zone {
+    pub center: u32,
+    pub radius: u16,
+    /// Koridorun başladığı, saldırganın merkeze en yakın karesi.
+    pub origin: u32,
+    /// Koridorun yarı genişliği (kare).
+    pub corridor: f32,
+}
+
+impl Zone {
+    pub fn contains(&self, game: &Game, tile: u32) -> bool {
+        let p = |t: u32| (game.map.x(t) as f32, game.map.y(t) as f32);
+        let (x, y) = p(tile);
+        let (cx, cy) = p(self.center);
+        let r = self.radius as f32 + 0.5;
+        if (x - cx).powi(2) + (y - cy).powi(2) <= r * r {
+            return true;
+        }
+        // Koridor: kare, başlangıç-merkez doğru parçasına yakın mı.
+        let (ox, oy) = p(self.origin);
+        let (vx, vy) = (cx - ox, cy - oy);
+        let len2 = vx * vx + vy * vy;
+        let t = if len2 > 0.0 {
+            (((x - ox) * vx + (y - oy) * vy) / len2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let (qx, qy) = (ox + vx * t, oy + vy * t);
+        (x - qx).powi(2) + (y - qy).powi(2) <= self.corridor * self.corridor
+    }
+}
+
+/// Cephenin bir kesiminde ilerleme oku: kesimin ortası (kare koordinatı),
+/// ilerleme yönü (birim) ve kesimdeki cephe karesi sayısı.
+#[derive(Clone, Copy, Debug)]
+pub struct FrontArrow {
+    pub x: f32,
+    pub y: f32,
+    pub dx: f32,
+    pub dy: f32,
+    pub tiles: u32,
+}
 
 /// Bir hedefe doğru ilerleyen işgal. Cephe, en düşük öncelikli kareyi önce
 /// alan bir kuyrukla büyür; saldırgana çok komşusu olan kareler öne geçtiği
@@ -15,6 +85,15 @@ pub struct Attack {
     /// Hedefli saldırının odak karesi; alınınca düşer.
     #[serde(default)]
     pub focus: Option<u32>,
+    /// Düşman toprağında alınan karelerin ikmal derinliği: saldırganın bu
+    /// saldırıdan önceki toprağı ya da ele geçirilen kasaba/kale 0'dır.
+    #[serde(default)]
+    depth: HashMap<u32, u16>,
+    #[serde(default)]
+    pub plan: Plan,
+    /// Hücum ve bölge planlarında alınabilecek kareler.
+    #[serde(default)]
+    pub zone: Option<Zone>,
     border: HashSet<u32>,
     frontier: BinaryHeap<Reverse<(i64, u32)>>,
 }
@@ -26,9 +105,77 @@ impl Attack {
             target,
             troops,
             focus: None,
+            depth: HashMap::new(),
+            plan: Plan::Spread,
+            zone: None,
             border: HashSet::new(),
             frontier: BinaryHeap::new(),
         }
+    }
+
+    /// `tile` alınırsa ikmal derinliği ne olur: saldırganın komşu
+    /// karelerinden en sığının bir fazlası.
+    pub fn depth_of(&self, game: &Game, tile: u32) -> u32 {
+        let mut buf = [0u32; 4];
+        let n = game.map.neighbors4(tile, &mut buf);
+        let base = buf[..n]
+            .iter()
+            .filter(|&&nb| game.owner_at(nb) == Some(self.attacker))
+            .map(|nb| self.depth.get(nb).copied().unwrap_or(0) as u32)
+            .min()
+            .unwrap_or(0);
+        base + 1
+    }
+
+    /// Cepheyi `cell` karelik ızgara hücrelerine böler; her hücre için
+    /// cephenin ortası ve o kesimde gerçekten ilerlediği yön (saldırganın
+    /// komşu karesinden cephe karesine bakan vektörlerin toplamı). En kalabalık
+    /// kesim önce gelir.
+    pub fn front_arrows(&self, game: &Game, cell: u32) -> Vec<FrontArrow> {
+        let cell = cell.max(1);
+        let mut acc: HashMap<(u32, u32), [f32; 5]> = HashMap::new();
+        let mut buf = [0u32; 4];
+        for &t in &self.border {
+            let (x, y) = (game.map.x(t), game.map.y(t));
+            let n = game.map.neighbors4(t, &mut buf);
+            let (mut dx, mut dy) = (0.0f32, 0.0f32);
+            for &nb in &buf[..n] {
+                if game.owner_at(nb) == Some(self.attacker) {
+                    dx += x as f32 - game.map.x(nb) as f32;
+                    dy += y as f32 - game.map.y(nb) as f32;
+                }
+            }
+            let e = acc.entry((x / cell, y / cell)).or_default();
+            e[0] += x as f32;
+            e[1] += y as f32;
+            e[2] += dx;
+            e[3] += dy;
+            e[4] += 1.0;
+        }
+        let mut out: Vec<FrontArrow> = acc
+            .into_values()
+            .filter_map(|[sx, sy, dx, dy, n]| {
+                let len = (dx * dx + dy * dy).sqrt();
+                // Yönü belirsiz kesim (iki yandan sarılmış cep) ok almaz.
+                if len < n * 0.25 || len == 0.0 {
+                    return None;
+                }
+                Some(FrontArrow {
+                    x: sx / n + 0.5,
+                    y: sy / n + 0.5,
+                    dx: dx / len,
+                    dy: dy / len,
+                    tiles: n as u32,
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| b.tiles.cmp(&a.tiles).then(a.x.total_cmp(&b.x)));
+        out
+    }
+
+    /// Bu saldırının en derin ikmal noktası.
+    pub fn max_depth(&self) -> u32 {
+        self.depth.values().copied().max().unwrap_or(0) as u32
     }
 
     pub(crate) fn has_front(&self) -> bool {
@@ -36,7 +183,9 @@ impl Attack {
     }
 
     fn matches(&self, game: &Game, tile: u32) -> bool {
-        game.is_conquerable(tile) && game.owner_at(tile) == self.target
+        game.is_conquerable(tile)
+            && game.owner_at(tile) == self.target
+            && self.zone.is_none_or(|z| z.contains(game, tile))
     }
 
     fn enqueue(&mut self, game: &mut Game, tile: u32) {
@@ -153,6 +302,19 @@ impl Attack {
                 continue;
             }
 
+            let depth = if self.target.is_some() {
+                let ally_base = game.site_at(tile).is_some_and(|s| {
+                    matches!(s.kind, crate::SiteKind::Town | crate::SiteKind::Fort)
+                });
+                // Ele geçirilen kasaba ve kale ileri ikmal üssüdür.
+                Some(if ally_base {
+                    0
+                } else {
+                    self.depth_of(game, tile)
+                })
+            } else {
+                None
+            };
             let (attacker_loss, defender_loss, tick_fraction) =
                 game.attack_logic(self, tile, border_size);
             budget -= tick_fraction;
@@ -163,6 +325,9 @@ impl Attack {
                 def.troops = (def.troops - defender_loss).max(0.0);
             }
             game.conquer(tile, self.attacker);
+            if let Some(d) = depth {
+                self.depth.insert(tile, d.min(u16::MAX as u32) as u16);
+            }
             if self
                 .focus
                 .is_some_and(|f| game.owner_at(f) == Some(self.attacker))

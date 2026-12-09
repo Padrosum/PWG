@@ -92,6 +92,11 @@ mod player {
             }
         }
 
+        /// Ses düzeyi, 0-1.
+        pub fn set_volume(&mut self, v: f32) {
+            self.player.set_volume(v.clamp(0.0, 1.0));
+        }
+
         pub fn toggle(&mut self) -> bool {
             self.set_enabled(!self.enabled);
             self.enabled

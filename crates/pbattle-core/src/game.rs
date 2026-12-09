@@ -1,9 +1,11 @@
 use std::collections::HashSet;
+use std::sync::OnceLock;
 
 use pbattle_map::{Map, Terrain};
 
-use crate::attack::Attack;
+use crate::attack::{Attack, Plan, Zone};
 use crate::config::Rules;
+use crate::diplomacy::Diplomacy;
 use crate::naval::{Shell, Ship};
 use crate::player::{Player, PlayerKind};
 use crate::rng::Pcg32;
@@ -29,6 +31,19 @@ pub struct GameStats {
 pub struct TickReport {
     pub eliminated: Option<PlayerId>,
     pub winner: Option<PlayerId>,
+}
+
+/// Planlı saldırı provasının sonucu.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlanEstimate {
+    /// Göndermek için önerilen asker (provada harcananın üstüne pay).
+    pub troops: f64,
+    /// Planın alacağı kare sayısı.
+    pub tiles: u32,
+    /// Prova hedefe ulaştı mı (yol kapalıysa ya da asker yetmediyse hayır).
+    pub reaches: bool,
+    /// Oyuncunun eldeki askeri yetiyor mu.
+    pub affordable: bool,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -69,6 +84,26 @@ pub enum ActionError {
     NoSeaRoute,
     #[error("geçerli gemi bulunamadı")]
     InvalidShip,
+    #[error("müttefikine saldıramazsın; önce ittifakı bozmalısın")]
+    Allied,
+    #[error("kabileler diplomasiyle ilgilenmez")]
+    NoDiplomacy,
+    #[error("zaten müttefiksiniz")]
+    AlreadyAllied,
+    #[error("teklif zaten yolda")]
+    AlreadyRequested,
+    #[error("yeni teklif için biraz beklemelisin")]
+    Cooldown,
+    #[error("ittifak sınırı doldu")]
+    TooManyAllies,
+    #[error("bekleyen teklif yok")]
+    NoRequest,
+    #[error("müttefik değilsiniz")]
+    NotAllied,
+    #[error("gönderecek bir şey yok")]
+    NothingToGive,
+    #[error("müttefikin ordusu dolu")]
+    NoRoom,
 }
 
 pub const PLAYER_COLORS: [u32; 24] = [
@@ -122,6 +157,8 @@ pub struct Game {
     shells: Vec<Shell>,
     #[serde(default)]
     sites: Vec<Site>,
+    #[serde(default)]
+    pub(crate) diplo: Diplomacy,
     pub rng: Pcg32,
     next_unit: u32,
     next_ship: u32,
@@ -131,6 +168,12 @@ pub struct Game {
     #[serde(skip)]
     eliminated_this_tick: Vec<PlayerId>,
     pub human: PlayerId,
+    #[serde(skip)]
+    river_tiles: OnceLock<Vec<u32>>,
+    /// Karenin son el değiştirdiği tick için damga: `tick % 65535 + 1`,
+    /// 0 = kayıt yok. Yalnız çizim (fetih parıltısı) içindir; kayda girmez.
+    #[serde(skip)]
+    changed: Vec<u16>,
 }
 
 impl Game {
@@ -163,6 +206,7 @@ impl Game {
             ships: Vec::new(),
             shells: Vec::new(),
             sites: Vec::new(),
+            diplo: Diplomacy::default(),
             rng: Pcg32::new(seed),
             next_unit: 1,
             next_ship: 1,
@@ -171,10 +215,17 @@ impl Game {
             winner: None,
             eliminated_this_tick: Vec::new(),
             human: 0,
+            river_tiles: OnceLock::new(),
+            changed: Vec::new(),
         };
         // Noktalar ayrı bir akıştan konur; oyuncu sayısı değişse de yerleri aynı kalır.
         let mut site_rng = Pcg32::new(seed ^ 0x51e5_0000_0000_51e5);
-        game.sites = place_sites(&game.map, &mut site_rng, owned_land);
+        game.sites = place_sites(
+            &game.map,
+            &mut site_rng,
+            owned_land,
+            game.rules.site_density,
+        );
         let human = game.add_player(PlayerKind::Human, human_name);
         game.human = human;
         for i in 0..nations {
@@ -193,7 +244,38 @@ impl Game {
         self.players.push(Player::new(id, kind, name, color));
         self.borders.push(HashSet::new());
         self.shores.push(HashSet::new());
+        self.diplo.resize(self.players.len());
         id
+    }
+
+    pub(crate) fn players_mut(&mut self) -> &mut [Player] {
+        &mut self.players
+    }
+
+    pub(crate) fn attacks_mut(&mut self) -> &mut Vec<Attack> {
+        &mut self.attacks
+    }
+
+    /// Saldırı hedefi geçerli mi: yaşıyor, kendisi değil, korumada değil,
+    /// müttefik değil.
+    fn check_target(
+        &self,
+        attacker: PlayerId,
+        target: Option<PlayerId>,
+    ) -> Result<(), ActionError> {
+        if let Some(t) = target {
+            let p = self.player(t).ok_or(ActionError::InvalidTarget)?;
+            if !p.alive || t == attacker {
+                return Err(ActionError::InvalidTarget);
+            }
+            if p.is_immune(self.tick) {
+                return Err(ActionError::Immune);
+            }
+            if self.allied(attacker, t) {
+                return Err(ActionError::Allied);
+            }
+        }
+        Ok(())
     }
 
     pub fn player(&self, id: PlayerId) -> Option<&Player> {
@@ -237,6 +319,48 @@ impl Game {
     }
 
     /// Oyuncunun elindeki belirli türden nokta sayısı.
+    /// Haritadaki bütün nehir kareleri (kayıttan yüklenince yeniden hesaplanır).
+    pub fn river_tiles(&self) -> &[u32] {
+        self.river_tiles.get_or_init(|| {
+            (0..self.map.len() as u32)
+                .filter(|&t| self.map.is_river(t))
+                .collect()
+        })
+    }
+
+    pub fn river_count_of(&self, player: PlayerId) -> u32 {
+        self.river_tiles()
+            .iter()
+            .filter(|&&t| self.owner[t as usize] == player)
+            .count() as u32
+    }
+
+    /// Nehir karesini almanın (kayıp, süre) çarpanları.
+    pub fn river_modifiers(&self, tile: u32) -> (f64, f64) {
+        if self.map.is_river(tile) {
+            (self.rules.river_loss_mult, self.rules.river_speed_mult)
+        } else {
+            (1.0, 1.0)
+        }
+    }
+
+    /// `attacker`'ın `target`'a süren saldırısının ikmal durumu: cephenin
+    /// en derin noktası (kare) ve oradaki kayıp çarpanı.
+    pub fn supply_status(&self, attacker: PlayerId, target: PlayerId) -> Option<(u32, f64)> {
+        let a = self
+            .attacks
+            .iter()
+            .find(|a| a.attacker == attacker && a.target == Some(target))?;
+        let d = a.max_depth();
+        Some((d, self.rules.supply_factor(d)))
+    }
+
+    /// Elle stratejik nokta ekler (senaryo ve test için).
+    pub fn add_site(&mut self, kind: SiteKind, tile: u32) {
+        let id = self.sites.iter().map(|s| s.id).max().unwrap_or(0) + 1;
+        self.sites.push(Site { id, kind, tile });
+    }
+
     pub fn site_count(&self, player: PlayerId, kind: SiteKind) -> u32 {
         self.sites
             .iter()
@@ -256,6 +380,10 @@ impl Game {
         if self.fort_near(tile, defender) {
             loss = loss.max(self.rules.fort_defense_bonus);
             speed = speed.max(self.rules.fort_speed_bonus);
+        }
+        // Hain damgası: kimse ona yardım etmez, savunması zayıflar.
+        if self.is_traitor(defender) {
+            loss *= self.rules.traitor_defense_mult;
         }
         (loss, speed)
     }
@@ -344,7 +472,7 @@ impl Game {
         if let Some(idx) = self
             .attacks
             .iter()
-            .position(|a| a.attacker == attacker && a.target == target)
+            .position(|a| a.attacker == attacker && a.target == target && a.plan == Plan::Spread)
         {
             let mut attacks = std::mem::take(&mut self.attacks);
             attacks[idx].troops += troops;
@@ -382,6 +510,17 @@ impl Game {
 
     pub fn owner_list(&self) -> &[PlayerId] {
         &self.owner
+    }
+
+    /// Her karenin son el değiştirme damgası (bkz. [`Game::stamp`]); hiç
+    /// değişmediyse boş olabilir.
+    pub fn change_stamps(&self) -> &[u16] {
+        &self.changed
+    }
+
+    /// Tick'in 16 bitlik damgası: `tick % 65535 + 1` (0 = kayıt yok).
+    pub fn stamp(tick: u64) -> u16 {
+        (tick % 65_535) as u16 + 1
     }
 
     pub fn stats(&self) -> GameStats {
@@ -626,7 +765,14 @@ impl Game {
         }
 
         // Ordu ve altın.
-        for i in 0..self.players.len() {
+        let mut river_owned = vec![0u32; self.players.len()];
+        for &t in self.river_tiles() {
+            let o = self.owner[t as usize];
+            if (o as usize) < river_owned.len() {
+                river_owned[o as usize] += 1;
+            }
+        }
+        for (i, rivers) in river_owned.into_iter().enumerate() {
             if !self.players[i].alive || !self.players[i].spawned {
                 continue;
             }
@@ -640,11 +786,7 @@ impl Game {
                 PlayerKind::Nation => self.rules.difficulty.nation_growth_scale(),
                 PlayerKind::Human => 1.0,
             };
-            let income = match kind {
-                PlayerKind::Bot => self.rules.bot_gold_per_tick,
-                _ => self.rules.human_gold_per_tick,
-            } + self.port_count(id) as f64 * self.rules.port_gold_per_tick
-                + self.site_count(id, SiteKind::Mine) as f64 * self.rules.mine_gold_per_tick;
+            let income = self.income_with(id, rivers).steady();
             let p = &mut self.players[i];
             p.troops = (p.troops + growth * scale).min(cap);
             p.gold = (p.gold + income).min(self.rules.max_gold);
@@ -684,6 +826,8 @@ impl Game {
 
         // Deniz taşıtları, savaş gemileri ve topçu mermileri.
         self.step_naval();
+        self.step_trade();
+        self.step_diplomacy();
 
         // Yapay zekâ sırası dışarıdan (pbattle-ai) sürülür.
         report.eliminated = self.eliminated_this_tick.first().copied();
@@ -812,6 +956,10 @@ impl Game {
             }
         }
         self.owner[tile as usize] = new_owner;
+        if self.changed.len() != self.owner.len() {
+            self.changed = vec![0; self.owner.len()];
+        }
+        self.changed[tile as usize] = Self::stamp(self.tick);
         if new_owner != NO_PLAYER {
             self.players[new_owner as usize].tiles += 1;
             if self.map.is_shoreline(tile) {
@@ -882,15 +1030,7 @@ impl Game {
             Some(p) if p.alive => p.troops,
             _ => return Err(ActionError::Dead),
         };
-        if let Some(t) = target {
-            let p = self.player(t).ok_or(ActionError::InvalidTarget)?;
-            if !p.alive || t == attacker {
-                return Err(ActionError::InvalidTarget);
-            }
-            if p.is_immune(self.tick) {
-                return Err(ActionError::Immune);
-            }
-        }
+        self.check_target(attacker, target)?;
         let send = troops * ratio.clamp(0.01, 1.0);
         if send < 100.0 {
             return Err(ActionError::NotEnoughTroops);
@@ -898,7 +1038,7 @@ impl Game {
         if let Some(idx) = self
             .attacks
             .iter()
-            .position(|a| a.attacker == attacker && a.target == target)
+            .position(|a| a.attacker == attacker && a.target == target && a.plan == Plan::Spread)
         {
             let mut attacks = std::mem::take(&mut self.attacks);
             attacks[idx].troops += send;
@@ -918,6 +1058,160 @@ impl Game {
         }
         self.players[attacker as usize].troops -= send;
         self.attacks.push(a);
+        self.note_aggression(attacker, target);
+        Ok(())
+    }
+
+    /// Hücum ya da bölge planının sınırı. `None`: yayılma planı ya da
+    /// saldırganın sınırı yok.
+    pub fn plan_zone(
+        &self,
+        attacker: PlayerId,
+        plan: Plan,
+        center: u32,
+        radius: u16,
+    ) -> Option<Zone> {
+        let (radius, corridor) = match plan {
+            Plan::Spread => return None,
+            Plan::Strike => (3, 2.5),
+            Plan::Zone => (radius.max(2), 2.0),
+        };
+        let (cx, cy) = (self.map.x(center) as i64, self.map.y(center) as i64);
+        let origin = self.border_tiles_of(attacker).min_by_key(|&t| {
+            let dx = self.map.x(t) as i64 - cx;
+            let dy = self.map.y(t) as i64 - cy;
+            (dx * dx + dy * dy, t)
+        })?;
+        Some(Zone {
+            center,
+            radius,
+            origin,
+            corridor,
+        })
+    }
+
+    /// Planı oyunun bir kopyasında `troops` askerle oynatır: harcanan asker,
+    /// alınan kare, plan asker tükenmeden bitip merkeze ulaştı mı.
+    fn rehearse(
+        &self,
+        attacker: PlayerId,
+        target: Option<PlayerId>,
+        plan: Plan,
+        zone: Zone,
+        troops: f64,
+    ) -> (f64, u32, bool) {
+        let mut g = self.clone();
+        g.attacks.clear();
+        let mut a = Attack::new(attacker, target, troops);
+        a.plan = plan;
+        a.zone = Some(zone);
+        a.focus = Some(zone.center);
+        a.refresh(&mut g);
+        let before = g.players[attacker as usize].tiles;
+        let mut finished = false;
+        for _ in 0..6000 {
+            if !a.step(&mut g) {
+                finished = a.troops >= 1.0;
+                break;
+            }
+            g.tick += 1;
+        }
+        let taken = g.players[attacker as usize].tiles.saturating_sub(before);
+        let reached = finished && g.owner_at(zone.center) == Some(attacker);
+        (troops - a.troops.max(0.0), taken, reached)
+    }
+
+    /// Hücum ya da bölge planı için gereken askeri provayla tahmin eder.
+    pub fn estimate_plan(
+        &self,
+        attacker: PlayerId,
+        target: Option<PlayerId>,
+        plan: Plan,
+        center: u32,
+        radius: u16,
+    ) -> Option<PlanEstimate> {
+        let zone = self.plan_zone(attacker, plan, center, radius)?;
+        let have = self.player(attacker)?.troops;
+        if have < 100.0 {
+            return None;
+        }
+        // Önce eldeki bütün askerle: yol açık mı, kabaca ne harcanır.
+        let (used, tiles, reaches) = self.rehearse(attacker, target, plan, zone, have);
+        if !reaches {
+            return Some(PlanEstimate {
+                troops: have,
+                tiles,
+                reaches: false,
+                affordable: false,
+            });
+        }
+        // Az askerle saldırı daha pahalıdır (savunma oranı); gereken miktara
+        // birkaç provayla yaklaş.
+        let mut send = (used * 1.2).max(100.0);
+        let mut taken = tiles;
+        let mut ok = false;
+        for _ in 0..5 {
+            if send >= have {
+                break;
+            }
+            let (_, t, done) = self.rehearse(attacker, target, plan, zone, send);
+            if done {
+                taken = t;
+                ok = true;
+                break;
+            }
+            send *= 1.35;
+        }
+        // Prova tutmadıysa eldeki bütün asker gerekir (ilk prova onunla bitti).
+        let troops = if ok { send * 1.1 } else { have };
+        Some(PlanEstimate {
+            troops,
+            tiles: taken,
+            reaches: true,
+            affordable: troops <= have * 1.0001,
+        })
+    }
+
+    /// Hücum ya da bölge saldırısı: `troops` askerle ayrı bir saldırı açar
+    /// (süren yayılmaya eklenmez). Plan bitince artan asker geri döner.
+    pub fn attack_plan(
+        &mut self,
+        attacker: PlayerId,
+        target: Option<PlayerId>,
+        plan: Plan,
+        center: u32,
+        radius: u16,
+        troops: f64,
+    ) -> Result<(), ActionError> {
+        if self.phase != GamePhase::Playing {
+            return Err(ActionError::NotPlaying);
+        }
+        let have = match self.player(attacker) {
+            Some(p) if p.alive => p.troops,
+            _ => return Err(ActionError::Dead),
+        };
+        if plan == Plan::Spread {
+            return self.attack_toward(attacker, target, troops / have.max(1.0), Some(center));
+        }
+        self.check_target(attacker, target)?;
+        let send = troops.min(have);
+        if send < 100.0 {
+            return Err(ActionError::NotEnoughTroops);
+        }
+        let zone = self
+            .plan_zone(attacker, plan, center, radius)
+            .ok_or(ActionError::NoBorder)?;
+        let mut a = Attack::new(attacker, target, send);
+        a.plan = plan;
+        a.zone = Some(zone);
+        a.focus = Some(center);
+        a.refresh(self);
+        if !a.has_front() {
+            return Err(ActionError::NoBorder);
+        }
+        self.players[attacker as usize].troops -= send;
+        self.attacks.push(a);
+        self.note_aggression(attacker, target);
         Ok(())
     }
 
@@ -1115,6 +1409,17 @@ impl Game {
         let (slope_loss, slope_speed) = self.slope_modifiers(a.attacker, tile);
         mag *= slope_loss;
         tile_cost *= slope_speed;
+        // Nehir: kayıp gibi süre de artar. Süre çarpanı aşağıda, tarafsız
+        // topraktaki alt sınır kırpmasından sonra uygulanır; yoksa büyük ordu
+        // nehri hiç hissetmezdi.
+        let (river_loss, river_speed) = self.river_modifiers(tile);
+        mag *= river_loss;
+        if defender.is_some() {
+            // İkmal: düşman toprağında derinleştikçe kayıp artar, cephe yavaşlar.
+            let f = self.rules.supply_factor(a.depth_of(self, tile));
+            mag *= f;
+            tile_cost *= 1.0 + (f - 1.0) * 0.5;
+        }
 
         let atk_tiles = self.players[a.attacker as usize].tiles;
         let atk_kind = self.players[a.attacker as usize].kind;
@@ -1127,7 +1432,8 @@ impl Game {
                 } else {
                     5.0
                 };
-            let frac = ((2000.0 * tile_cost) / a.troops.max(1.0)).clamp(5.0, 100.0) / budget;
+            let frac =
+                ((2000.0 * tile_cost) / a.troops.max(1.0)).clamp(5.0, 100.0) / budget * river_speed;
             return (loss, 0.0, frac);
         }
 
@@ -1152,7 +1458,7 @@ impl Game {
 
         let speed_cost = ratio.clamp(0.82, 7.5).min(50.0) / SPEED_DIV;
         let large_atk_speed = large(atk_tiles as f64, 0.73);
-        let frac = speed_cost * tile_cost * large_atk_speed * large_def / border_size;
+        let frac = speed_cost * tile_cost * large_atk_speed * large_def / border_size * river_speed;
         (atk_loss, def_loss, frac)
     }
 

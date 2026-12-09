@@ -28,8 +28,24 @@ Harita bilgidir, arayüz onun önüne geçmez.
 | Harita işaretleri iki aile: yapılar açık konturlu, stratejik noktalar koyu konturlu | Oyuncunun kurdukları ile haritanın kendi yerleri ilk bakışta ayrılır. |
 | Stratejik nokta simgeleri harita lejantından: çapraz çekiç (maden), yıldız tabya (kale), noktalı daire (kasaba) | Kartografyada yerleşik işaretler; süs ikonu değil. |
 | Saf beyaz/siyah yok; işaret renkleri `#f2ede2` / `#15191d` | Mürekkep ve kâğıt tonları. |
-| Hareket: yalnız üzerine gelme geçişleri ve çubuk dolumları (120–200 ms) | Gerçek zamanlı haritada başka animasyon dikkat dağıtır. |
+| Hareket yalnız bilgi taşıdığında: fetih parıltısı (~0,7 sn), saldırı okları, stratejik nokta el değiştirme halkası, süzülen kamera, pencere solması (140 ms) | Sahibin isteğiyle (9 Aralık 2026) genişledi. Süs animasyonu yok; her hareket "nerede ne oluyor" sorusuna cevap. Ayarlardan Kapalı / Sade / Tam. |
+| Saldırı okları: kendi saldırın açık kâğıt rengi, sana gelen saldırı sinyal rengi; ikisi de koyu alt çizgili | Tek sinyal rengi tehdide ayrılır; koyu alt çizgi her ülke renginin üstünde okunur. |
+| Oklar cephe kesimlerine konur (ekranda ~120 px'lik hücre), her biri o kesimin ilerleme yönünde; 32 px | Tek ok cephenin ortalamasına konunca tarafsız yayılmada ülkenin ortasına düşüyordu. |
+| "Saldırı altında" değeri sinyal renginde | Tehdit vurgu bütçesinin harcanacağı an. |
+| Orta noktalı meta dizisi yok ("3 · 1 · 1"): her sayı kendi etiketiyle, liste virgülle, sahip parantezle | Hallmark 63; okuyan hangi sayının ne olduğunu sıradan çıkarmak zorunda kalmamalı. |
+| Plan önizlemesi: koridor çizgisi, hedef dairesi, sonuç kutusu; olmazsa sinyal renginde | Tıklamadan önce bedeli ve sonucu söyler; uydurma sayı değil, provanın sonucu. |
+| Yardımda tuşlar tuş kutusunda, fare eylemi düz yazıyla | Tuş bir nesnedir; "Q · E" düz metni okunmuyordu. |
 | Uzun tire (—) yok | Metinde virgül, iki nokta, nokta. |
+| Nehir: dönüşlerde çeyrek yay, kanalın dışında ince koyu kıyı | Dörtlü komşulukla çizilen nehir basamak gibi görünür; kıyı çizgisi mavi ülkenin içinde de kanalı ayırır. |
+| Ayarlar tek pencere, dört sekme; satırda solda ad ve kısa açıklama, sağda denetim | Oyun ekranından da açılır; ne değiştiğini satır kendisi söyler. |
+| Anahtar düz çerçeveli, kayan kare düğmeli; kaydırıcı ince çizgi ve dik tutamak | Saldırı gücü kaydırıcısıyla aynı dil; yuvarlak "iOS" anahtarı değil. |
+| Diplomasi kartı gemi kartının yerinde (sol alt), aynı fiş dili; sağ tık, `I` ya da liderler satırıyla açılır | Haritadaki ulusa dokunarak konuşulur; ayrı bir menü ekranı oyunu böler. |
+| Tutum çubuğu ortadan iki yana: dost yeşil, düşman uyarı sarısı | Sinyal rengi tehdide ayrılmış; kötü bakış tehdit değil, uyarıdır. |
+| Gelen teklif üst ortada, açık kıl çizgili, birincil eylem "Kabul" | Cevap süresi olan tek karar; doğma şeridiyle aynı yer, ama tam dolgu değil. |
+| İttifakı bozmak iki adımlı: önce bedel yazısı, sonra "Eminim" | Geri alınamayan, herkesin tutumunu düşüren tek eylem. |
+| Liderlerde müttefik ve hain adın yanında küçük sözcükle, renk değiştirmeden | Ülke rengi kimliktir; durumu sözcük söyler. |
+| Ticaret gemisi yuvarlak karınlı, koyu konturlu, taşımadan küçük | Askerî gemiler açık konturlu; yük gemisi ilk bakışta "silahsız" okunur. |
+| Altın değerinin yanında saniyelik gelir, üstüne gelince kalem kalem döküm | Ekonomi kararı (liman mı, ticaret mi) gelirin nereden geldiğini bilmeyi ister. |
 
 ## Yazı
 
@@ -57,4 +73,20 @@ Harita gölgelendiricisi pencere açmadan görülebilir:
 cargo run --release -p pbattle-render --example snapshot -- target/snap 2026 900
 ```
 
-`genel.png`, `dag.png` ve `yakin.png` üretir (bütün harita, dağ kütlesi, yakın plan).
+`genel.png`, `dag.png`, `yakin.png`, `nehir.png`, `nehir-yakin.png` ve `cephe.png`
+üretir (bütün harita, dağ kütlesi, yakın plan, nehir, en son alınan karede fetih
+parıltısı).
+
+Arayüz de pencere açmadan, Slint'in yazılım çizicisiyle çizilebilir (harita
+olmadan):
+
+```bash
+cargo run -p pbattle-app --example ui_snapshot -- target/ui
+```
+
+Ana menüyü, ayarlar penceresinin dört sekmesini, yardım penceresini ve örnek
+verilerle oyun ekranını (bölge ve hücum önizlemesi) PNG olarak yazar. Oyun ekranının
+arka planı varsa `target/snap/yakin.png`'dir; önce harita anlık görüntüsünü üretin.
+
+Son anti-slop geçişi (9 Aralık 2026): Hallmark `gates.md`, anti-slop `antislop.md`
+ve taste-skill `SKILL.md` ile oyun ekranı, menü, ayarlar ve yardım tarandı.

@@ -14,6 +14,9 @@ pub use naval::{MIN_NAVIGABLE_WATER, SeaNav};
 pub const LAND_BIT: u8 = 0x80;
 pub const SHORE_BIT: u8 = 0x40;
 pub const OCEAN_BIT: u8 = 0x20;
+/// Kara karelerinde nehir işareti. Okyanus biti yalnız su karelerinde anlamlı
+/// olduğu için aynı bit kara karelerinde nehri taşır (OpenFront biçimiyle uyumlu).
+pub const RIVER_BIT: u8 = 0x20;
 pub const MAGNITUDE_MASK: u8 = 0x1f;
 pub const IMPASSABLE: u8 = 31;
 pub const MAX_SIDE: u32 = 4096;
@@ -128,7 +131,20 @@ impl Map {
     }
 
     pub fn is_ocean(&self, idx: u32) -> bool {
-        self.terrain[idx as usize] & OCEAN_BIT != 0
+        let t = self.terrain[idx as usize];
+        t & LAND_BIT == 0 && t & OCEAN_BIT != 0
+    }
+
+    pub fn is_river(&self, idx: u32) -> bool {
+        let t = self.terrain[idx as usize];
+        t & LAND_BIT != 0 && t & RIVER_BIT != 0
+    }
+
+    pub fn river_count(&self) -> u32 {
+        self.terrain
+            .iter()
+            .filter(|&&t| t & LAND_BIT != 0 && t & RIVER_BIT != 0)
+            .count() as u32
     }
 
     pub fn is_shoreline(&self, idx: u32) -> bool {
@@ -234,6 +250,25 @@ impl Map {
 
     /// Deterministik prosedürel dünya. `land_ratio` yaklaşık kara oranıdır.
     pub fn generate(seed: u64, width: u32, height: u32, land_ratio: f32) -> Result<Self, MapError> {
+        Self::generate_with(
+            seed,
+            width,
+            height,
+            &GenOptions {
+                land_ratio,
+                ..GenOptions::default()
+            },
+        )
+    }
+
+    /// `generate` ile aynı, ayrıca nehir yoğunluğu gibi seçeneklerle.
+    pub fn generate_with(
+        seed: u64,
+        width: u32,
+        height: u32,
+        opts: &GenOptions,
+    ) -> Result<Self, MapError> {
+        let land_ratio = opts.land_ratio;
         let mut map = Self::new(width, height)?;
         if width < 8 || height < 8 {
             return Err(MapError::Size(width, height));
@@ -355,6 +390,7 @@ impl Map {
         map.prune_tiny_islands();
         map.carve_passes();
         map.mark_ocean_and_depth();
+        map.carve_rivers(seed, opts.rivers);
         map.recount();
         map.mark_shores();
         Ok(map)
@@ -492,6 +528,172 @@ impl Map {
         }
     }
 
+    /// Nehirler: dağ ve yayla kaynaklarından suya, araziyi izleyen akış ağı.
+    ///
+    /// Öncelikli taşkın (priority flood): bütün sulardan başlayıp kareler
+    /// yüksekliğe göre işlenir; her kare kendisine ulaşılan komşusuna akar.
+    /// Biriken mesafe değil yükseklik sıralandığı için yollar vadileri izler
+    /// (en kısa yol jeodezikleri düzgün alanda dümdüz çıkar). Yükseklik,
+    /// düzlüklerde eşitlik kalmasın diye iki ölçekli eğik gürültüyle kırılır.
+    /// Geçilmez zirvelere girilmez. Kaynaklardan akış zinciri suya kadar
+    /// işaretlenir; zincirler birleşince kollar oluşur. Yol 4-komşuludur.
+    fn carve_rivers(&mut self, seed: u64, density: f32) {
+        use std::cmp::Reverse;
+        use std::collections::BinaryHeap;
+
+        if density <= 0.0 {
+            return;
+        }
+        let len = self.terrain.len();
+        let land_tiles = self.terrain.iter().filter(|&&t| t & LAND_BIT != 0).count() as f32;
+        let wanted = ((land_tiles / 30_000.0) * density).round().clamp(1.0, 60.0) as usize;
+        let meander = Noise::new(seed ^ 0x2a11_e7e5);
+        let jitter = Noise::new(seed ^ 0x7177_e2a5);
+        // Suya uzaklık: yüksekliğe hafif bir kıyıya doğru eğim katar. Böylece
+        // geniş çukur kalmaz (çukurda akış düz çizgi olur) ve her kare
+        // aşağıya akabilir; yolu gürültünün vadileri belirler.
+        let mut shore_dist = vec![u16::MAX; len];
+        {
+            let mut q = VecDeque::new();
+            for i in 0..len as u32 {
+                if self.is_water(i) {
+                    shore_dist[i as usize] = 0;
+                    q.push_back(i);
+                }
+            }
+            let mut buf = [0u32; 4];
+            while let Some(i) = q.pop_front() {
+                let d = shore_dist[i as usize];
+                let n = self.neighbors4(i, &mut buf);
+                for &nb in &buf[..n] {
+                    if shore_dist[nb as usize] == u16::MAX {
+                        shore_dist[nb as usize] = d + 1;
+                        q.push_back(nb);
+                    }
+                }
+            }
+        }
+        let height = |m: &Map, i: u32| -> u32 {
+            let (x0, y0) = (m.x(i) as f32, m.y(i) as f32);
+            // Değer gürültüsünün vadileri kafes eksenlerine dizilir; eğik örnekle.
+            let (fx, fy) = (0.8 * x0 - 0.6 * y0, 0.6 * x0 + 0.8 * y0);
+            let mag = (m.terrain[i as usize] & MAGNITUDE_MASK) as f32;
+            let h = mag * 0.6
+                + shore_dist[i as usize] as f32 * 0.09
+                + meander.fbm(fx * 0.03, fy * 0.03, 4) * 9.0
+                + jitter.value(fx * 0.4, fy * 0.4) * 0.8;
+            (h * 1000.0) as u32
+        };
+
+        let mut done = vec![false; len];
+        let mut down = vec![u32::MAX; len];
+        let mut steps = vec![0u16; len];
+        let mut heap = BinaryHeap::new();
+        let mut buf = [0u32; 4];
+        for i in 0..len as u32 {
+            if self.is_water(i) {
+                done[i as usize] = true;
+                heap.push(Reverse((0u32, 0u32, i)));
+            }
+        }
+        // Çukur ve düzlüklerde seviye eşittir; eşitliği kare numarası bozarsa
+        // akış satır satır ilerler ve nehir cetvel gibi çıkar. Bunun yerine
+        // adım sayısı artı rastgele bir pay: yol kısa kalır ama kıvrılır.
+        let tie = |i: u32, steps: u16| -> u32 {
+            let mut h = i.wrapping_mul(0x9e37_79b9) ^ (seed as u32);
+            h ^= h >> 15;
+            h = h.wrapping_mul(0x2c1b_3c6d);
+            h ^= h >> 12;
+            steps as u32 * 16 + h % 40
+        };
+        while let Some(Reverse((level, _, i))) = heap.pop() {
+            let n = self.neighbors4(i, &mut buf);
+            for &nb in &buf[..n] {
+                let nbu = nb as usize;
+                if done[nbu] || !self.is_land(nb) || self.is_impassable(nb) {
+                    continue;
+                }
+                done[nbu] = true;
+                down[nbu] = i;
+                steps[nbu] = steps[i as usize].saturating_add(1);
+                heap.push(Reverse((
+                    level.max(height(self, nb)),
+                    tie(nb, steps[nbu]),
+                    nb,
+                )));
+            }
+        }
+
+        let side = self.width.max(self.height);
+        let min_len = (side / 24).clamp(12, 80) as u16;
+        let spacing = (side / 40).clamp(8, 40) as i64;
+        let mut rng = seed ^ 0x9e37_79b9_7f4a_7c15;
+        let mut next = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        let mut sources: Vec<u32> = Vec::new();
+        let mut flow = vec![0u8; len];
+        for _ in 0..wanted * 400 {
+            if sources.len() >= wanted {
+                break;
+            }
+            let i = (next() % len as u64) as u32;
+            let iu = i as usize;
+            if !self.is_land(i)
+                || self.is_impassable(i)
+                || self.terrain[iu] & RIVER_BIT != 0
+                || !(14..=29).contains(&(self.terrain[iu] & MAGNITUDE_MASK))
+                || steps[iu] < min_len
+                || down[iu] == u32::MAX
+            {
+                continue;
+            }
+            let (x, y) = (self.x(i) as i64, self.y(i) as i64);
+            if sources.iter().any(|&s| {
+                let dx = self.x(s) as i64 - x;
+                let dy = self.y(s) as i64 - y;
+                dx * dx + dy * dy < spacing * spacing * 4
+            }) {
+                continue;
+            }
+            sources.push(i);
+            let mut t = i;
+            while t != u32::MAX && self.is_land(t) {
+                let tu = t as usize;
+                // Kollar birleşince akış artar; ana koldan aşağısı sayılır.
+                flow[tu] = flow[tu].saturating_add(1);
+                self.terrain[tu] |= RIVER_BIT;
+                t = down[tu];
+            }
+        }
+
+        // Birleşmeden sonrası büyük nehirdir: akışa dik komşu da nehir olur.
+        // İki kare genişlik hem uzaktan görünür hem geçmesi daha zordur.
+        let mut widen = Vec::new();
+        for i in 0..len {
+            if flow[i] < 2 || down[i] == u32::MAX {
+                continue;
+            }
+            let (x, y) = (self.x(i as u32) as i64, self.y(i as u32) as i64);
+            let d = down[i];
+            let (dx, dy) = (self.x(d) as i64 - x, self.y(d) as i64 - y);
+            let (px, py) = (x - dy, y + dx);
+            if px < 0 || py < 0 || px >= self.width as i64 || py >= self.height as i64 {
+                continue;
+            }
+            let p = self.idx(px as u32, py as u32);
+            if self.is_land(p) && !self.is_impassable(p) {
+                widen.push(p);
+            }
+        }
+        for p in widen {
+            self.terrain[p as usize] |= RIVER_BIT;
+        }
+    }
+
     /// Çok küçük adacıkları temizler; anakara ve oynanabilir büyüklükteki adaları
     /// deniz taşımacılığı için korur.
     fn prune_tiny_islands(&mut self) {
@@ -623,6 +825,24 @@ impl Map {
             .ok_or(MapError::NoSize)? as u32;
         let data = std::fs::read(dir.join("map.bin"))?;
         Self::from_terrain(width, height, data)
+    }
+}
+
+/// Harita üretim seçenekleri.
+#[derive(Clone, Debug)]
+pub struct GenOptions {
+    /// Yaklaşık kara oranı.
+    pub land_ratio: f32,
+    /// Nehir yoğunluğu: 0 nehirsiz, 1 olağan, 2 bol.
+    pub rivers: f32,
+}
+
+impl Default for GenOptions {
+    fn default() -> Self {
+        Self {
+            land_ratio: 0.42,
+            rivers: 1.0,
+        }
     }
 }
 
@@ -787,5 +1007,57 @@ mod tests {
                 assert!(map.is_land(i));
             }
         }
+    }
+
+    #[test]
+    fn rivers_run_from_highlands_to_water() {
+        let map = Map::generate(2026, 1024, 640, 0.42).unwrap();
+        let rivers = map.river_count();
+        assert!(rivers > 200, "olağan yoğunlukta nehir olmalı: {rivers}");
+        let dry = Map::generate_with(
+            2026,
+            1024,
+            640,
+            &GenOptions {
+                rivers: 0.0,
+                ..GenOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(dry.river_count(), 0);
+        // Nehir olmayan her bayt aynı: nehir yalnızca bir üst katmandır.
+        for i in 0..map.len() {
+            assert_eq!(map.terrain[i] & !RIVER_BIT, dry.terrain[i] & !RIVER_BIT);
+        }
+        // Her nehir bileşeni suya değer; nehir karesi kara ve geçilebilirdir.
+        let mut seen = vec![false; map.len()];
+        let mut buf = [0u32; 4];
+        let mut components = 0;
+        for start in 0..map.len() as u32 {
+            if !map.is_river(start) || seen[start as usize] {
+                continue;
+            }
+            components += 1;
+            let mut reaches_water = false;
+            let mut stack = vec![start];
+            seen[start as usize] = true;
+            while let Some(i) = stack.pop() {
+                assert!(map.is_land(i) && !map.is_impassable(i) && !map.is_ocean(i));
+                let n = map.neighbors4(i, &mut buf);
+                for &nb in &buf[..n] {
+                    reaches_water |= map.is_water(nb);
+                    if map.is_river(nb) && !seen[nb as usize] {
+                        seen[nb as usize] = true;
+                        stack.push(nb);
+                    }
+                }
+            }
+            assert!(reaches_water, "denize ya da göle dökülmeyen nehir");
+        }
+        assert!(components >= 2, "birden çok nehir sistemi: {components}");
+        assert_eq!(
+            map.river_count(),
+            Map::generate(2026, 1024, 640, 0.42).unwrap().river_count()
+        );
     }
 }

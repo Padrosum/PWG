@@ -4,7 +4,7 @@
 kurallarının Rust ve wgpu ile yazılmış, hesap ya da sunucu istemeyen bir
 yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönetir.
 
-![Oyun ekranı: harekât masası arayüzü, bölgeler, limanlar, savaş gemisi menzili ve küçük harita](assets/screenshot-game.png)
+![Oyun ekranı: kabartmalı topografik harita, müttefikin diplomasi kartı, liderler tablosu, saldırı planı ve küçük harita](assets/screenshot-game.png)
 
 > Bu depo bir kopya değil, kural uyarlamasıdır. Simülasyon sıfırdan Rust ile
 > yazıldı; OpenFront'un TypeScript motorundan yalnızca sayısal kurallar ve
@@ -22,13 +22,38 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
   kasaba (ordu sınırı). İnşa edilmez, toprağıyla ele geçirilir.
 - **Hedefli saldırı:** tıkladığın kare cephenin odağı olur, ordu oraya kama gibi
   ilerler.
-- **Ekonomi:** altın geliri, şehir (ordu üst sınırı), savunma noktası, liman
-  (deniz geliri ve savaş gemisi üretimi), artan maliyetler.
+- **Nehirler:** dağlardan denize araziyi izleyen akış ağı; geçmesi pahalı ve
+  yavaş, nehir boyu altın getirir.
+- **İkmal hattı:** düşman toprağına derinleştikçe kayıp artar; ele geçirilen
+  kasaba ve kale ileri üs olur.
+- **Ekonomi:** gelir kalemleri (taban, toprak, liman, maden, nehir, ticaret;
+  altının üstüne gelince döküm), şehir (ordu üst sınırı), savunma noktası,
+  liman (gelir, ticaret ve savaş gemisi), artan maliyetler. Limanlar başka
+  ulusların limanlarına **ticaret gemisi** yollar; varan gemi iki tarafa da
+  uzaklıkla artan altın getirir.
+- **Diplomasi:** süreli ittifak (teklif, kabul, uzatma), müttefike altın ve asker
+  bağışı, ambargo (ticareti keser, savaş gemilerin o ulusun ticaret gemilerini
+  avlar), ihanet (hain damgası: savunma zayıflar, herkesin tutumu düşer).
+  Uluslar birbirine bir tutumla bakar; saldırı, ticaret, bağış ve ihanet onu
+  değiştirir. Yapay zekâ teklifleri buna, güç dengesine ve ortak düşmana göre
+  tartar; Zor ve Acımasız uluslar zayıflayan müttefiki sırtından vurabilir.
 - **Deniz savaşı:** kıyı yumuşatmalı deniz A*'sı, taşıma gemisiyle amfibi
   çıkarma ve geri çekilme, savaş gemisi devriyesi, topçu menzili, onarım ve
   gazilik rütbeleri.
 - **Yapay zekâ:** uluslar genişler, zayıf komşuya saldırır, şehir/savunma/liman
-  kurar, donanma çıkarıp deniz aşırı çıkarma yapar; üç zorluk seviyesi.
+  kurar, donanma çıkarıp deniz aşırı çıkarma yapar, ittifak kurar ve bozar; dört zorluk seviyesi (Kolay,
+  Normal, Zor, Acımasız), her biri yalnız asker sayısını değil karar biçimini de
+  değiştirir.
+- **Ayarlar:** müzik ve düzeyi; kabartma, ülke rengi, eş yükselti, nehir, ızgara,
+  ad ve işaret görünürlüğü, tam ekran; otomatik kayıt, başlangıç saldırı gücü;
+  yeni oyun için nehir yoğunluğu, ikmal menzili, nokta sayısı, zafer eşiği.
+  `~/.config/pbattle/settings.ron` dosyasında saklanır.
+- **Saldırı planları:** yayıl (eski), hücum (dar koridorla hedefe yüklenir, alınca
+  durur) ve bölge (tıklanan çevreyi alır, durur, artan asker döner). Gereken asker
+  oyunun kopyasında prova edilerek hesaplanır; fare hedefte durunca görünür.
+- **Hareket:** yeni alınan kareler bir an parlar; kendi saldırıların ve sana gelen
+  saldırılar cephede akan oklarla görünür; maden, kale ya da kasaba el değiştirince
+  halka yayılır; kamera süzülür. Ayarlardan Kapalı, Sade ya da Tam.
 - **wgpu çizimi:** milyonlarca kareyi tek tam ekran geçişte, sahiplik ve arazi
   dokularından çizer; sınır, kıyı, deniz derinliği ve gölgeleme gölgelendiricide.
 - **Arayüz:** Slint ile harekât masası HUD'u, liderler tablosu, küçük harita,
@@ -43,11 +68,15 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
 
 ## Durum
 
+Son sürüm **v0.5.0** ([sürüm notları](docs/surum-notlari/v0.5.0.md)).
+
 **v0.3** (arazi ve cephe) tamamlandı: sıradağlar, yükseklik avantajı,
 stratejik noktalar ve hedefli saldırı. **v0.2** ile gelenler: kara savaşı, genişleme, şehirler, savunma noktaları,
 limanlar, amfibi taşıma gemileri, devriye gezen savaş gemileri, yapay zekâ,
-zafer/elenme, kayıt ve Slint arayüzü çalışır. Nükleer silahlar, diplomasi ve
-harita paketleri [yol haritasında](ROADMAP.md).
+zafer/elenme, kayıt ve Slint arayüzü çalışır. **v0.5**'in diplomasi ve ekonomi
+kısmı (ittifak, ihanet, bağış, ambargo, ticaret gemileri, gelir kalemleri) da
+geldi. Nükleer silahlar, ortak zafer ve harita paketleri
+[yol haritasında](ROADMAP.md).
 
 ## Derleme
 
@@ -93,7 +122,8 @@ Doğmak için haritada bir kara parçasına tıkla. Doğduktan sonra:
 | Sol tık (tarafsız/düşman kare) | Komşuysa karadan (cephe tıklanan kareye yönelir), deniz aşırıysa taşıma gemisiyle saldır |
 | Sol tık (gemi) | Gemiyi seç (menzil, rota, geri çekilme kartı) |
 | Sol tık (inşa/donanma modu) | Şehir, savunma, liman, savaş gemisi veya deniz çıkarması |
-| Sağ tık | İnşadan çık veya seçili savaş gemisinin devriye noktasını taşı |
+| Sağ tık | Başka ulusun toprağında: diplomasi kartı; inşadan çık; seçili savaş gemisinin devriye noktasını taşı |
+| `I` | İmlecin altındaki ulusun diplomasi kartı (liderler tablosunda satıra tıklamak da açar) |
 | Sürükle | Haritayı kaydır |
 | Tekerlek | Yakınlaştır/uzaklaştır |
 | `Q` / `E` | Saldırı gücünü %5 azalt / artır |
@@ -106,6 +136,8 @@ Doğmak için haritada bir kara parçasına tıkla. Doğduktan sonra:
 | `F5` / `F9` | Kaydet / yükle |
 | `F11` | Tam ekran |
 | `M` | Müziği aç/kapat (`PBATTLE_MUTE=1` tamamen kapatır) |
+| `O` | Ayarlar |
+| `Y` `U` `B` | Saldırı planı: yayıl, hücum, bölge (`B` yeniden: bölge boyu) |
 
 Kazanmak için kara karelerinin **%80'ini** al. Şehir ordu üst sınırını
 +250.000 yükseltir ve ele geçirilebilir. Savunma noktası 30 kare çevresinde
@@ -124,6 +156,12 @@ kasaba ordu sınırını +120.000 artırır. Dağlara **yokuş yukarı** saldır
 iki katına kadar çıkarır; imleç bilgisinde "Saldırırsan" satırı bunu gösterir.
 Karlı zirveler geçilmez, geçitler cephenin kilit noktalarıdır.
 
+**Diplomasi** kartından ittifak önerir, müttefike altın ya da asker gönderir,
+ambargo koyarsın. Gelen teklif ekranın üstünde 15 saniye bekler. İttifak 5
+dakika sürer, son dakikasında uzatılabilir; müttefike saldırılamaz, önce
+ittifakı bozmak gerekir ve bu ihanettir: 45 saniye hain sayılırsın, savunman
+yarıya iner, bütün ulusların gözünde düşersin.
+
 Ordu üst sınırı bölge sayısıyla **ağır ağır** büyür (`2·(n^0.6·1000+50000)`),
 yani sadece toprak toplamak yetmez; şehir kurmak gerekir. Asker üretimi sınıra
 yaklaştıkça yavaşlar.
@@ -134,7 +172,7 @@ yaklaştıkça yavaşlar.
 |---|---|
 | `crates/pbattle-map` | Arazi, prosedürel üretim, deniz A*'sı ve bileşenler, OpenFront `.bin` okuyucu |
 | `crates/pbattle-core` | Deterministik simülasyon: sahiplik, ordu, saldırı, yapı, gemi ve topçu |
-| `crates/pbattle-ai` | Ulus/kabile kara ve deniz davranışı |
+| `crates/pbattle-ai` | Ulus/kabile kara, deniz ve diplomasi davranışı |
 | `crates/pbattle-render` | wgpu harita çizimi, kamera, küçük harita |
 | `crates/pbattle-app` | Slint arayüzü, olay döngüsü, gemi seçimi ve kayıt |
 | `docs/` | Mimari, kurallar, harita biçimi |
@@ -150,7 +188,11 @@ cargo clippy --workspace --all-targets
 
 Çekirdek, harita ve yapay zekâ testleri doğma, saldırı maliyeti, bina
 kuralları, deniz A*'sı ve bileşen kontrolü, amfibi çıkarma/geri çekilme, savaş
-gemisi gaziliği, elenme, zafer ve aynı tohumun aynı durumu üretmesini kapsar.
+gemisi gaziliği, ittifak/ihanet/bağış/ambargo, ticaret gemileri ve abluka,
+elenme, zafer ve aynı tohumun aynı durumu üretmesini kapsar.
+
+Diplomasi ve ekonomi ölçümü (olay sayıları, gelir kalemleri):
+`cargo run --release -p pbattle-ai --example diplo_lab -- <tohum> <dakika> <zorluk 0-3>`.
 
 ## Lisans ve atıf
 

@@ -21,8 +21,48 @@ struct CamUniform {
     map_size: [f32; 2],
     hover: u32,
     me: u32,
-    _pad: [u32; 2],
+    flags: u32,
+    relief: f32,
     palette: [[f32; 4]; MAX_PLAYERS],
+    /// x: ülke dolgu yoğunluğu, y: nehir görünürlüğü, z: şimdiki tick
+    /// damgası (kesirli), w: hareket düzeyi (0 kapalı, 1 sade, 2 tam).
+    extra: [f32; 4],
+}
+
+/// Görüntü ayarları (ayarlar menüsünden).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RenderOptions {
+    /// Kabartma gölgesinin gücü, 0-1.
+    pub relief: f32,
+    /// Ülke renginin araziyi örtme oranı, 0-1.
+    pub fill: f32,
+    /// Eş yükselti çizgileri.
+    pub contours: bool,
+    /// Yakın planda kare ızgarası.
+    pub grid: bool,
+    /// Nehirleri çiz.
+    pub rivers: bool,
+    /// Hareket düzeyi: 0 kapalı, 1 sade (fetih parıltısı), 2 tam (deniz de).
+    pub motion: u8,
+}
+
+impl Default for RenderOptions {
+    fn default() -> Self {
+        Self {
+            relief: 0.85,
+            fill: 0.68,
+            contours: true,
+            grid: true,
+            rivers: true,
+            motion: 2,
+        }
+    }
+}
+
+impl RenderOptions {
+    fn flags(&self) -> u32 {
+        u32::from(self.contours) | u32::from(self.grid) << 1 | u32::from(self.rivers) << 2
+    }
 }
 
 /// Merkez + kare başına piksel. Tüm koordinatlar fiziksel pikseldir.
@@ -93,7 +133,13 @@ pub struct MapRenderer {
     bind_layout: wgpu::BindGroupLayout,
     bind_group: Option<wgpu::BindGroup>,
     cam_buf: wgpu::Buffer,
+    pub options: RenderOptions,
+    /// Duvar saati (sn), deniz dalgası için.
+    pub time: f32,
+    /// Şimdiki tick damgası (`Game::stamp`) artı tick kesri; fetih parıltısı için.
+    pub tick_stamp: f32,
     owner_tex: Option<wgpu::Texture>,
+    changed_tex: Option<wgpu::Texture>,
     target: Option<wgpu::Texture>,
     map_size: (u32, u32),
     palette: [[f32; 4]; MAX_PLAYERS],
@@ -130,6 +176,7 @@ impl MapRenderer {
                 },
                 uint_tex(1),
                 uint_tex(2),
+                uint_tex(3),
             ],
         });
         let cam_buf = device.create_buffer(&wgpu::BufferDescriptor {
@@ -175,7 +222,11 @@ impl MapRenderer {
             bind_layout,
             bind_group: None,
             cam_buf,
+            options: RenderOptions::default(),
+            time: 0.0,
+            tick_stamp: 0.0,
             owner_tex: None,
+            changed_tex: None,
             target: None,
             map_size: (1, 1),
             palette: [[0.0; 4]; MAX_PLAYERS],
@@ -222,6 +273,12 @@ impl MapRenderer {
         let owner = self.uint_texture("owner", map, wgpu::TextureFormat::R16Uint);
         let terrain = self.uint_texture("terrain", map, wgpu::TextureFormat::R8Uint);
         self.write(&terrain, map.raw_slice(), map.width());
+        let changed = self.uint_texture("changed", map, wgpu::TextureFormat::R16Uint);
+        self.write(
+            &changed,
+            bytemuck::cast_slice(&vec![0u16; map.len()]),
+            map.width() * 2,
+        );
         self.write(
             &owner,
             bytemuck::cast_slice(&vec![u16::MAX; map.len()]),
@@ -244,15 +301,32 @@ impl MapRenderer {
                     binding: 2,
                     resource: wgpu::BindingResource::TextureView(&view(&terrain)),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&view(&changed)),
+                },
             ],
         }));
         self.owner_tex = Some(owner);
+        self.changed_tex = Some(changed);
     }
 
     /// Çekirdeğin sahiplik dizisini olduğu gibi yükler (`u16::MAX` = tarafsız).
     pub fn upload_owners(&mut self, owners: &[u16]) {
         if let Some(tex) = &self.owner_tex {
             self.write(tex, bytemuck::cast_slice(owners), self.map_size.0 * 2);
+        }
+    }
+
+    /// Kare başına son el değiştirme damgaları (`Game::change_stamps`).
+    /// Boş ya da boyu tutmayan dizi yok sayılır.
+    pub fn upload_changes(&mut self, stamps: &[u16]) {
+        let (w, h) = self.map_size;
+        if stamps.len() != (w * h) as usize {
+            return;
+        }
+        if let Some(tex) = &self.changed_tex {
+            self.write(tex, bytemuck::cast_slice(stamps), w * 2);
         }
     }
 
@@ -304,13 +378,20 @@ impl MapRenderer {
         let uniform = CamUniform {
             center: cam.center.into(),
             pixels_per_tile: cam.pixels_per_tile,
-            time: 0.0,
+            time: self.time,
             viewport: [w as f32, h as f32],
             map_size: [self.map_size.0 as f32, self.map_size.1 as f32],
             hover: hover.map_or(u32::MAX, u32::from),
             me: me as u32,
-            _pad: [0; 2],
+            flags: self.options.flags(),
+            relief: self.options.relief,
             palette: self.palette,
+            extra: [
+                self.options.fill,
+                f32::from(u8::from(self.options.rivers)),
+                self.tick_stamp,
+                f32::from(self.options.motion),
+            ],
         };
         self.queue
             .write_buffer(&self.cam_buf, 0, bytemuck::bytes_of(&uniform));
@@ -363,6 +444,8 @@ pub fn minimap_rgba(game: &pbattle_core::Game, max_w: u32) -> (Vec<u8>, u32, u32
                 game.player(owner).map_or(0xffffff, |p| p.color)
             } else if map.is_impassable(t) {
                 0x48463f
+            } else if map.is_river(t) {
+                0x3f6f86
             } else {
                 0x8a8f70
             };

@@ -6,17 +6,25 @@ struct Cam {
     map_size: vec2<f32>,
     hover: u32,
     me: u32,
-    _pad: vec2<u32>,
+    // bit 0 eş yükselti, bit 1 ızgara, bit 2 nehir
+    flags: u32,
+    relief: f32,
     palette: array<vec4<f32>, 32>,
+    // x: ülke dolgu yoğunluğu
+    extra: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> cam: Cam;
 @group(0) @binding(1) var owner_tex: texture_2d<u32>;
 @group(0) @binding(2) var terrain_tex: texture_2d<u32>;
+// Karenin son el değiştirdiği tick damgası (0 = yok).
+@group(0) @binding(3) var changed_tex: texture_2d<u32>;
 
 const LAND: u32 = 0x80u;
 const SHORE: u32 = 0x40u;
 const OCEAN: u32 = 0x20u;
+// Kara karelerinde aynı bit nehirdir.
+const RIVER: u32 = 0x20u;
 const MAG: u32 = 0x1fu;
 const NONE: u32 = 0xffffu;
 
@@ -106,6 +114,18 @@ fn hillshade(world: vec2<f32>) -> f32 {
     return clamp(dot(n, l) / flat_l, 0.45, 1.35);
 }
 
+/// Nehrin bağlandığı kare: nehir ya da su (ağız).
+fn wet(t: vec2<i32>) -> bool {
+    let b = terr(t);
+    return (b & LAND) == 0u || (b & RIVER) != 0u;
+}
+
+/// `p` noktasının merkezden `b` ucuna giden doğru parçasına uzaklığı.
+fn seg(p: vec2<f32>, b: vec2<f32>) -> f32 {
+    let h = clamp(dot(p, b) / dot(b, b), 0.0, 1.0);
+    return length(p - b * h);
+}
+
 fn band(t: vec2<i32>) -> i32 {
     let b = terr(t);
     if ((b & LAND) == 0u) {
@@ -146,6 +166,13 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             col = mix(col, lin(vec3<f32>(84.0, 110.0, 120.0)), 0.35);
         }
         col *= 1.0 + grain * 0.05 * detail;
+
+        // Tam hareket: yakın planda denizde ağır, çok hafif dalga.
+        if (cam.extra.w >= 2.0) {
+            let tt = cam.time;
+            let wv = sin(world.x * 0.9 + world.y * 0.35 + tt * 1.1) * sin(world.y * 0.7 - world.x * 0.25 + tt * 0.8);
+            col *= 1.0 + 0.05 * wv * smoothstep(1.5, 5.0, cam.pixels_per_tile) * clamp(mag / 5.0, 0.3, 1.0);
+        }
     } else {
         col = land_color(mag);
         let peak = mag >= 31.0;
@@ -175,7 +202,7 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                 // Ülke rengi araziyi örter ama kuşak tonunu taşır; kabartma
                 // aşağıda yine çarpılır, böylece dağlar ülke içinde de okunur.
                 let lum = dot(col, vec3<f32>(0.3, 0.6, 0.1));
-                col = mix(col, pc * (0.6 + lum * 0.8), 0.68);
+                col = mix(col, pc * (0.6 + lum * 0.8), cam.extra.x);
                 if (o == cam.hover) {
                     col = mix(col, vec3<f32>(0.96, 0.94, 0.90), 0.10);
                 }
@@ -183,10 +210,65 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         }
 
         // Kabartma gölgesi: ova düz kalır, sırtların güneydoğusu kararır.
-        col *= mix(1.0, hillshade(world), 0.85);
+        col *= mix(1.0, hillshade(world), cam.relief);
+
+        // Fetih parıltısı: yeni el değiştiren kare ~0,7 sn sıcak bir açık
+        // tonla parlayıp söner; cephenin nerede kaynadığı uzaktan okunur.
+        if (cam.extra.w >= 1.0) {
+            let st = textureLoad(changed_tex, t, 0).r;
+            if (st != 0u) {
+                var age = cam.extra.z - f32(st);
+                if (age < -1.0) {
+                    age += 65535.0;
+                }
+                let dur = 7.0;
+                if (age < dur) {
+                    let k = 1.0 - clamp(age, 0.0, dur) / dur;
+                    col = mix(col, lin(vec3<f32>(252.0, 236.0, 204.0)), 0.7 * k * k);
+                }
+            }
+        }
+
+        // Nehir: uzaktan bütün kare, yakında komşu nehir karelerine bağlanan
+        // kıvrımlı olmayan bir kanal. Ülke içinde ülke rengine hafif çalar.
+        if ((cam.flags & 4u) != 0u && (bits & RIVER) != 0u) {
+            let f = fract(world) - vec2<f32>(0.5);
+            let half_w = mix(0.75, 0.30, smoothstep(2.0, 8.0, cam.pixels_per_tile));
+            let w0 = wet(n0);
+            let w1 = wet(n1);
+            let w2 = wet(n2);
+            let w3 = wet(n3);
+            let count = u32(w0) + u32(w1) + u32(w2) + u32(w3);
+            var d = length(f) * 1.15;
+            if (count >= 3u) {
+                // Geniş nehir ya da çatal: kare tümüyle su.
+                d = 0.0;
+            } else if (count == 2u && (w0 || w1) && (w2 || w3)) {
+                // Dik dönüş: iki kenar ortasını birleştiren çeyrek yay.
+                let c = vec2<f32>(select(-0.5, 0.5, w3), select(-0.5, 0.5, w1));
+                d = abs(length(f - c) - 0.5);
+            } else {
+                if (w0) { d = min(d, seg(f, vec2<f32>(0.0, -0.5))); }
+                if (w1) { d = min(d, seg(f, vec2<f32>(0.0, 0.5))); }
+                if (w2) { d = min(d, seg(f, vec2<f32>(-0.5, 0.0))); }
+                if (w3) { d = min(d, seg(f, vec2<f32>(0.5, 0.0))); }
+            }
+            let aa = 0.8 / max(cam.pixels_per_tile, 0.5);
+            let m = 1.0 - smoothstep(half_w - aa, half_w + aa, d);
+            // Kıyı: kanalın hemen dışında ince koyu şerit; ülke rengi
+            // nehre benzese de (mavi ülke) kanal ayrı okunur.
+            let bank_w = 0.10 + aa;
+            let bank = (1.0 - smoothstep(half_w + bank_w - aa, half_w + bank_w + aa, d)) * (1.0 - m);
+            col *= 1.0 - 0.35 * bank * smoothstep(3.0, 6.0, cam.pixels_per_tile);
+            var rc = lin(vec3<f32>(48.0, 88.0, 112.0));
+            if (o != NONE) {
+                rc = mix(rc, cam.palette[min(o, 31u)].rgb * 0.55, 0.18);
+            }
+            col = mix(col, rc, m);
+        }
 
         // Eş yükselti çizgileri: ova/yayla/dağ kuşak sınırları, yaklaşınca.
-        let topo = smoothstep(2.5, 6.0, cam.pixels_per_tile);
+        let topo = smoothstep(2.5, 6.0, cam.pixels_per_tile) * f32(cam.flags & 1u);
         if (topo > 0.0) {
             let me_band = band(t);
             let f = fract(world);
@@ -201,7 +283,7 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     }
 
     // Yakınlaşınca ince kare ızgarası.
-    if (cam.pixels_per_tile > 14.0) {
+    if (cam.pixels_per_tile > 14.0 && (cam.flags & 2u) != 0u) {
         let f = abs(fract(world) - 0.5);
         let line = smoothstep(0.46, 0.5, max(f.x, f.y));
         col *= 1.0 - line * clamp((cam.pixels_per_tile - 14.0) / 30.0, 0.0, 0.18);

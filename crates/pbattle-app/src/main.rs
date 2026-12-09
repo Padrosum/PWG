@@ -8,14 +8,19 @@ use std::time::{Duration, Instant};
 
 use glam::Vec2;
 use pbattle_core::{
-    ActionError, Buildable, Difficulty, Game, GamePhase, PlayerId, Rules, Ship, SiteKind, UnitKind,
+    ActionError, Buildable, Difficulty, Game, GamePhase, Plan, PlanEstimate, PlayerId, Rules, Ship,
+    SiteKind, UnitKind,
 };
-use pbattle_map::{Map, Terrain};
+use pbattle_map::{GenOptions, Map, Terrain};
 use pbattle_render::{Camera, MapRenderer};
 use slint::wgpu_30::wgpu;
 use slint::{Color, ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 slint::include_modules!();
+
+mod diplo;
+mod settings;
+use settings::Settings;
 
 const MENU_PANEL: f32 = 400.0;
 const MAP_SIZES: [(u32, u32); 3] = [(512, 320), (1024, 640), (2048, 1280)];
@@ -68,6 +73,45 @@ struct State {
     scale: f32,
     /// Arka plan müziği; ses aygıtı yoksa `None`.
     music: Option<pbattle_audio::Music>,
+    settings: Settings,
+    autosave_at: Instant,
+    /// Süzülen kamera hedefi: merkez ve kare başına piksel.
+    cam_goal: Option<(Vec2, f32)>,
+    /// Tekerlekle süzülen yakınlaştırma: hedef ölçek ve imleç (fiziksel px).
+    zoom_goal: Option<(f32, Vec2)>,
+    frame_at: Instant,
+    /// Animasyon saati (deniz, saldırı okları).
+    clock: Instant,
+    /// Stratejik noktaların bir önceki sahipleri; el değişince halka çıkar.
+    site_owners: Vec<Option<PlayerId>>,
+    /// El değiştirme halkaları: kare, başlangıç, renk.
+    rings: Vec<(u32, Instant, Color)>,
+    /// Diplomasi kartı açık olan ulus.
+    diplo_target: Option<PlayerId>,
+    /// Ülkeye odaklanma, pencere boyu belli olunca (ilk çizimde) yapılır;
+    /// `--load` ile açılışta pencere henüz ölçülmemiştir.
+    focus_pending: bool,
+    /// Saldırı planı ve bölge boyu (0 küçük, 1 orta, 2 büyük).
+    plan: Plan,
+    zone_size: u8,
+    /// Fare üstündeki kare için plan provası; fare duraksayınca hesaplanır.
+    plan_preview: Option<PlanPreview>,
+    /// İmlecin durduğu kare, plan ve boy; değişince prova yenilenir.
+    hover_key: Option<(u32, Plan, u8)>,
+    hover_since: Instant,
+}
+
+/// Plan provasının sonucu ve ne zaman hesaplandığı.
+struct PlanPreview {
+    key: (u32, Plan, u8),
+    target: Option<PlayerId>,
+    est: Option<PlanEstimate>,
+    at: Instant,
+}
+
+/// Bölge planının yarıçapı (kare).
+fn zone_radius(size: u8) -> u16 {
+    [6, 11, 18][size.min(2) as usize]
 }
 
 impl State {
@@ -95,6 +139,21 @@ impl State {
             outcome_shown: false,
             scale: 1.0,
             music: None,
+            settings: Settings::load(),
+            autosave_at: Instant::now(),
+            cam_goal: None,
+            zoom_goal: None,
+            frame_at: Instant::now(),
+            clock: Instant::now(),
+            site_owners: Vec::new(),
+            rings: Vec::new(),
+            diplo_target: None,
+            focus_pending: false,
+            plan: Plan::Spread,
+            zone_size: 1,
+            plan_preview: None,
+            hover_key: None,
+            hover_since: Instant::now(),
         }
     }
 
@@ -111,7 +170,12 @@ impl State {
             return;
         }
         let (w, h) = MAP_SIZES[size.min(2)];
-        self.preview = Some(Map::generate(self.seed, w, h, 0.42).expect("harita üretilemedi"));
+        let opts = GenOptions {
+            land_ratio: 0.42,
+            rivers: self.settings.river_amount(),
+        };
+        self.preview =
+            Some(Map::generate_with(self.seed, w, h, &opts).expect("harita üretilemedi"));
         self.map_dirty = true;
         self.fit_menu_camera();
     }
@@ -133,11 +197,11 @@ impl State {
         let Some(map) = self.preview.clone() else {
             return;
         };
-        let rules = Rules {
-            difficulty: [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard]
-                [hud.get_difficulty().clamp(0, 2) as usize],
+        let mut rules = Rules {
+            difficulty: Difficulty::ALL[hud.get_difficulty().clamp(0, 3) as usize],
             ..Rules::default()
         };
+        self.settings.apply_rules(&mut rules);
         let name = hud.get_name().trim().to_string();
         let name = if name.is_empty() {
             "Komutan".into()
@@ -158,15 +222,20 @@ impl State {
     fn enter(&mut self, game: Game, ui: &AppWindow) {
         let size = Vec2::new(game.map.width() as f32, game.map.height() as f32);
         self.camera = Camera::new(size, self.camera.viewport);
-        if game.phase != GamePhase::Spawn {
-            self.focus_empire(&game);
-        }
+        self.cam_goal = None;
+        self.zoom_goal = None;
+        self.site_owners.clear();
+        self.rings.clear();
+        self.plan_preview = None;
+        self.hover_key = None;
+        self.focus_pending = game.phase != GamePhase::Spawn;
         self.game = Some(game);
         self.map_dirty = true;
         self.paused = false;
         self.speed = 1;
         self.tool = None;
         self.selected_ship = None;
+        self.diplo_target = None;
         self.acc = Duration::ZERO;
         self.labels.clear();
         self.labels_at = Instant::now() - Duration::from_secs(1);
@@ -175,6 +244,8 @@ impl State {
         let hud = ui.global::<Hud>();
         hud.set_outcome(0);
         hud.set_outcome_dismissed(false);
+        hud.set_attack_ratio(self.settings.start_ratio.clamp(0.05, 1.0));
+        self.autosave_at = Instant::now();
         hud.set_pause_menu(false);
         hud.set_help(false);
         hud.set_screen(1);
@@ -196,20 +267,85 @@ impl State {
     }
 
     fn focus_tile(&mut self, map: &Map, tile: u32) {
-        self.camera.center = Vec2::new(map.x(tile) as f32, map.y(tile) as f32);
-        self.camera.pixels_per_tile = self.camera.viewport.y / 110.0;
-        self.camera.clamp();
+        let center = Vec2::new(map.x(tile) as f32, map.y(tile) as f32);
+        self.glide_to(center, self.camera.viewport.y / 110.0);
+    }
+
+    /// Kamerayı hedefe götürür: hareket açıksa süzülerek, kapalıysa hemen.
+    fn glide_to(&mut self, center: Vec2, ppt: f32) {
+        self.zoom_goal = None;
+        if self.settings.motion >= 2 {
+            self.cam_goal = Some((center, ppt));
+        } else {
+            self.cam_goal = None;
+            self.camera.center = center;
+            self.camera.pixels_per_tile = ppt;
+            self.camera.clamp();
+        }
+    }
+
+    /// Tekerlek: hareket açıksa hedef ölçeğe süzülür.
+    fn zoom(&mut self, factor: f32, cursor: Vec2) {
+        if self.settings.motion < 2 {
+            self.camera.zoom_at(factor, cursor);
+            return;
+        }
+        self.cam_goal = None;
+        let base = self
+            .zoom_goal
+            .map_or(self.camera.pixels_per_tile, |(z, _)| z);
+        let target = (base * factor).clamp(self.camera.min_zoom(), 48.0);
+        self.zoom_goal = Some((target, cursor));
+    }
+
+    /// Süzülen kamerayı bir kare ilerletir (üstel yaklaşma, ~0,25 sn).
+    fn animate_camera(&mut self) {
+        let now = Instant::now();
+        let dt = (now - self.frame_at).as_secs_f32().min(0.1);
+        self.frame_at = now;
+        let k = 1.0 - (-dt * 12.0).exp();
+        if let Some((target, anchor)) = self.zoom_goal {
+            let ratio = target / self.camera.pixels_per_tile;
+            if ratio.ln().abs() < 0.004 {
+                self.camera.zoom_at(ratio, anchor);
+                self.zoom_goal = None;
+            } else {
+                self.camera.zoom_at(ratio.powf(k), anchor);
+            }
+        }
+        if let Some((center, ppt)) = self.cam_goal {
+            let cam = &mut self.camera;
+            let ratio = ppt / cam.pixels_per_tile;
+            if cam.center.distance(center) * cam.pixels_per_tile < 0.5 && ratio.ln().abs() < 0.004 {
+                cam.center = center;
+                cam.pixels_per_tile = ppt;
+                self.cam_goal = None;
+            } else {
+                cam.center += (center - cam.center) * k;
+                cam.pixels_per_tile *= ratio.powf(k);
+            }
+            cam.clamp();
+        }
     }
 
     fn focus_empire(&mut self, game: &Game) {
         let Some(spawn) = game.human().spawn_tile else {
             return;
         };
+        // Ülkenin ağırlık merkezi: büyüyen ülke doğduğu kareden uzaklaşır.
+        let (mut sum, mut n) = (Vec2::ZERO, 0u32);
+        for t in game.tiles_of(game.human) {
+            sum += Vec2::new(game.map.x(t) as f32, game.map.y(t) as f32);
+            n += 1;
+        }
+        let center = if n > 0 {
+            sum / n as f32
+        } else {
+            Vec2::new(game.map.x(spawn) as f32, game.map.y(spawn) as f32)
+        };
         let tiles = game.human().tiles.max(100) as f32;
         let span = (tiles.sqrt() * 4.5).clamp(110.0, game.map.height() as f32 * 0.95);
-        self.camera.center = Vec2::new(game.map.x(spawn) as f32, game.map.y(spawn) as f32);
-        self.camera.pixels_per_tile = self.camera.viewport.y / span;
-        self.camera.clamp();
+        self.glide_to(center, self.camera.viewport.y / span);
     }
 
     fn tile_at(&self, px: Vec2) -> Option<u32> {
@@ -309,6 +445,48 @@ impl State {
                     if owner == Some(game.human) {
                         return;
                     }
+                    if self.plan != Plan::Spread {
+                        let radius = zone_radius(self.zone_size);
+                        let key = (tile, self.plan, self.zone_size);
+                        // Fare duraksadıysa prova hazır; değilse şimdi yap.
+                        let est = match &self.plan_preview {
+                            Some(p)
+                                if p.key == key
+                                    && p.target == owner
+                                    && p.at.elapsed() < Duration::from_secs(2) =>
+                            {
+                                p.est
+                            }
+                            _ => game.estimate_plan(game.human, owner, self.plan, tile, radius),
+                        };
+                        let plan = self.plan;
+                        let msg = match est {
+                            None => Err("Bu plan için sınırın ya da askerin yok".to_string()),
+                            Some(e) if !e.reaches => {
+                                Err("Eldeki askerle oraya ulaşılamıyor".to_string())
+                            }
+                            Some(e) if !e.affordable => {
+                                Err(format!("Asker yetmez: yaklaşık {} gerekli", fmt(e.troops)))
+                            }
+                            Some(e) => game
+                                .attack_plan(game.human, owner, plan, tile, radius, e.troops)
+                                .map(|()| {
+                                    format!(
+                                        "{}: {} asker yola çıktı, yaklaşık {} kare",
+                                        plan.name(),
+                                        fmt(e.troops),
+                                        e.tiles
+                                    )
+                                })
+                                .map_err(|e| capitalize(&e.to_string())),
+                        };
+                        self.plan_preview = None;
+                        self.hover_key = None;
+                        match msg {
+                            Ok(m) | Err(m) => self.toast(m),
+                        }
+                        return;
+                    }
                     // Tıklanan kare saldırının odağı olur: cephe oraya doğru ilerler.
                     match game.attack_toward(game.human, owner, ratio, Some(tile)) {
                         Err(ActionError::NoBorder) => {
@@ -326,6 +504,93 @@ impl State {
         }
     }
 
+    /// Plan seçimi ve fare altındaki karenin plan provası (HUD'a).
+    fn plan_hud(&mut self, ui: &AppWindow) {
+        let hud = ui.global::<Hud>();
+        self.plan = Plan::ALL[hud.get_plan().clamp(0, 2) as usize];
+        self.zone_size = hud.get_zone_size().clamp(0, 2) as u8;
+        let active = self.plan != Plan::Spread
+            && self.tool.is_none()
+            && !self.pointer.dragged
+            && self
+                .game
+                .as_ref()
+                .is_some_and(|g| g.phase == GamePhase::Playing);
+        let hover = if active {
+            self.tile_at(self.pointer.pos)
+        } else {
+            None
+        };
+        let Some(game) = self.game.as_ref() else {
+            hud.set_preview_show(false);
+            return;
+        };
+        let Some(tile) =
+            hover.filter(|&t| game.is_conquerable(t) && game.owner_at(t) != Some(game.human))
+        else {
+            self.hover_key = None;
+            hud.set_preview_show(false);
+            return;
+        };
+        let owner = game.owner_at(tile);
+        let radius = zone_radius(self.zone_size);
+        let key = (tile, self.plan, self.zone_size);
+        if self.hover_key != Some(key) {
+            self.hover_key = Some(key);
+            self.hover_since = Instant::now();
+        }
+        let fresh = self.plan_preview.as_ref().is_some_and(|p| {
+            p.key == key && p.target == owner && p.at.elapsed() < Duration::from_secs(1)
+        });
+        // Prova oyunun kopyasında oynanır; fare duraksayınca, saniyede bir.
+        if !fresh && self.hover_since.elapsed() >= Duration::from_millis(180) {
+            let est = game.estimate_plan(game.human, owner, self.plan, tile, radius);
+            self.plan_preview = Some(PlanPreview {
+                key,
+                target: owner,
+                est,
+                at: Instant::now(),
+            });
+        }
+        let game = self.game.as_ref().unwrap();
+        let scale = self.scale.max(0.5);
+        let ppt = self.camera.pixels_per_tile / scale;
+        let world = |t: u32| Vec2::new(game.map.x(t) as f32, game.map.y(t) as f32) + 0.5;
+        let at = self.camera.world_to_screen(world(tile)) / scale;
+        let r = match self.plan {
+            Plan::Zone => radius as f32 + 0.5,
+            _ => 3.5,
+        } * ppt;
+        let origin = game
+            .plan_zone(game.human, self.plan, tile, radius)
+            .map(|z| self.camera.world_to_screen(world(z.origin)) / scale)
+            .unwrap_or(at);
+        let preview = self
+            .plan_preview
+            .as_ref()
+            .filter(|p| p.key == key && p.target == owner);
+        let (text, state) = match preview.map(|p| p.est) {
+            None => ("Prova".to_string(), 0),
+            Some(None) => ("Sınır yok".to_string(), 2),
+            Some(Some(e)) if !e.reaches => ("Ulaşılamıyor".to_string(), 2),
+            Some(Some(e)) if !e.affordable => (format!("Yetmez, {} gerekli", fmt(e.troops)), 2),
+            Some(Some(e)) => (format!("{} asker, {} kare", fmt(e.troops), e.tiles), 1),
+        };
+        hud.set_preview_show(true);
+        hud.set_preview_x(at.x);
+        hud.set_preview_y(at.y);
+        hud.set_preview_r(r.max(8.0));
+        hud.set_preview_line(
+            format!(
+                "M {:.1} {:.1} L {:.1} {:.1}",
+                origin.x, origin.y, at.x, at.y
+            )
+            .into(),
+        );
+        hud.set_preview_text(text.into());
+        hud.set_preview_state(state);
+    }
+
     fn retreat_selected_ship(&mut self) {
         let Some(ship_id) = self.selected_ship else {
             return;
@@ -336,6 +601,75 @@ impl State {
         match game.retreat_ship(game.human, ship_id) {
             Ok(()) => self.toast("Taşıma gemisi geri çekiliyor"),
             Err(e) => self.toast(capitalize(&e.to_string())),
+        }
+    }
+
+    /// Ayarları arayüze yazar.
+    fn push_settings(s: &Settings, hud: &Hud) {
+        hud.set_opt_music_on(s.music_on);
+        hud.set_opt_music_volume(s.music_volume);
+        hud.set_opt_relief(s.relief);
+        hud.set_opt_fill(s.fill);
+        hud.set_opt_contours(s.contours);
+        hud.set_opt_grid(s.grid);
+        hud.set_opt_rivers(s.rivers_visible);
+        hud.set_opt_labels(s.show_labels);
+        hud.set_opt_sites(s.show_sites);
+        hud.set_opt_fullscreen(s.fullscreen);
+        hud.set_opt_motion(s.motion as i32);
+        hud.set_opt_autosave(s.autosave as i32);
+        hud.set_opt_start_ratio(s.start_ratio);
+        hud.set_opt_river_density(s.river_density as i32);
+        hud.set_opt_supply(s.supply as i32);
+        hud.set_opt_site_density(s.site_density as i32);
+        hud.set_opt_win(s.win as i32);
+    }
+
+    /// Arayüzdeki ayarları okur, uygular ve dosyaya yazar.
+    fn settings_changed(&mut self, ui: &AppWindow) {
+        let hud = ui.global::<Hud>();
+        let before = self.settings.clone();
+        self.settings = Settings {
+            music_on: hud.get_opt_music_on(),
+            music_volume: hud.get_opt_music_volume(),
+            relief: hud.get_opt_relief(),
+            fill: hud.get_opt_fill(),
+            contours: hud.get_opt_contours(),
+            grid: hud.get_opt_grid(),
+            rivers_visible: hud.get_opt_rivers(),
+            show_labels: hud.get_opt_labels(),
+            show_sites: hud.get_opt_sites(),
+            fullscreen: hud.get_opt_fullscreen(),
+            motion: hud.get_opt_motion().clamp(0, 2) as u8,
+            autosave: hud.get_opt_autosave().clamp(0, 3) as u8,
+            start_ratio: hud.get_opt_start_ratio(),
+            river_density: hud.get_opt_river_density().clamp(0, 3) as u8,
+            supply: hud.get_opt_supply().clamp(0, 3) as u8,
+            site_density: hud.get_opt_site_density().clamp(0, 2) as u8,
+            win: hud.get_opt_win().clamp(0, 3) as u8,
+        };
+        self.apply_settings(ui);
+        // Nehir yoğunluğu haritayı değiştirir: menüdeki önizlemeyi yenile.
+        if self.settings.river_density != before.river_density && self.game.is_none() {
+            self.regenerate_preview(hud.get_map_size() as usize);
+            hud.set_preview_caption(preview_caption(self).into());
+        }
+        if let Err(e) = self.settings.save() {
+            self.toast(format!("Ayarlar yazılamadı: {e}"));
+        }
+    }
+
+    /// Ses ve pencere ayarlarını uygular; görüntü ayarları her karede okunur.
+    fn apply_settings(&mut self, ui: &AppWindow) {
+        let s = self.settings.clone();
+        if let Some(m) = self.music.as_mut() {
+            m.set_volume(s.music_volume);
+            if m.enabled() != s.music_on {
+                m.set_enabled(s.music_on);
+            }
+        }
+        if ui.window().is_fullscreen() != s.fullscreen {
+            ui.window().set_fullscreen(s.fullscreen);
         }
     }
 
@@ -378,7 +712,8 @@ impl State {
         let dt = (now - self.last).min(Duration::from_millis(250));
         self.last = now;
         let hud = ui.global::<Hud>();
-        let blocked = self.paused || hud.get_pause_menu() || hud.get_help();
+        let blocked =
+            self.paused || hud.get_pause_menu() || hud.get_help() || hud.get_settings_open();
         let Some(game) = self.game.as_mut() else {
             return;
         };
@@ -399,9 +734,22 @@ impl State {
             {
                 self.toast = Some((format!("{} haritadan silindi", p.name), Instant::now()));
             }
+            for e in game.take_events() {
+                if let Some(msg) = diplo::event_message(game, e) {
+                    self.toast = Some((msg, Instant::now()));
+                }
+            }
         }
         if n == 8 {
             self.acc = Duration::ZERO;
+        }
+        if let Some(secs) = self.settings.autosave_secs()
+            && game.phase == GamePhase::Playing
+            && self.autosave_at.elapsed() >= Duration::from_secs(secs)
+        {
+            self.autosave_at = Instant::now();
+            self.save();
+            self.toast("Otomatik kaydedildi");
         }
         if n > 0 {
             self.owners_dirty = true;
@@ -410,10 +758,29 @@ impl State {
 
     fn render(&mut self, ui: &AppWindow) {
         let size = ui.window().size();
-        self.camera.viewport = Vec2::new(size.width as f32, size.height as f32);
+        let viewport = Vec2::new(size.width as f32, size.height as f32);
+        // Pencere boyu değişince görünen dikey alan korunur: büyüyen pencere
+        // haritayı küçültmez, yalnız yakınlaştırır.
+        let old = self.camera.viewport;
+        if self.game.is_some() && old.y > 1.0 && viewport.y > 1.0 && old != viewport {
+            let k = viewport.y / old.y;
+            self.camera.pixels_per_tile *= k;
+            if let Some((c, ppt)) = self.cam_goal {
+                self.cam_goal = Some((c, ppt * k));
+            }
+        }
+        self.camera.viewport = viewport;
+        if std::mem::take(&mut self.focus_pending)
+            && let Some(g) = self.game.take()
+        {
+            self.focus_empire(&g);
+            self.game = Some(g);
+        }
         let Some(renderer) = self.renderer.as_mut() else {
             return;
         };
+        renderer.options = self.settings.render_options();
+        renderer.time = (self.clock.elapsed().as_secs_f64() % 3600.0) as f32;
         let map = self.game.as_ref().map(|g| &g.map).or(self.preview.as_ref());
         let Some(map) = map else { return };
         if self.map_dirty {
@@ -429,8 +796,14 @@ impl State {
             Some(g) => {
                 if self.owners_dirty {
                     renderer.upload_owners(g.owner_list());
+                    if self.settings.motion >= 1 {
+                        renderer.upload_changes(g.change_stamps());
+                    }
                     self.owners_dirty = false;
                 }
+                let step = g.rules.ms_per_tick().max(1) as f32;
+                let frac = (self.acc.as_millis() as f32 / step).min(1.0);
+                renderer.tick_stamp = Game::stamp(g.tick) as f32 + frac;
                 let hover = self.tile_at_static(g, self.pointer.pos);
                 (hover, g.human)
             }
@@ -542,6 +915,8 @@ impl State {
         hud.set_troops_cap(fmt(cap).into());
         hud.set_troops_frac((me.troops / cap.max(1.0)) as f32);
         hud.set_gold(fmt(me.gold).into());
+        diplo::sync_economy(&hud, game);
+        self.diplo_target = diplo::sync(&hud, game, self.diplo_target);
         hud.set_share(pct(me.tiles as f64 / land).into());
         hud.set_win_frac((me.tiles as f64 / land / game.rules.win_land_ratio) as f32);
         hud.set_cities(game.city_count(game.human) as i32);
@@ -598,6 +973,9 @@ impl State {
             .enumerate()
             .filter(|(i, p)| *i < 8 || p.id == game.human)
             .map(|(i, p)| BoardRow {
+                id: p.id as i32,
+                ally: game.allied(game.human, p.id),
+                traitor: game.is_traitor(p.id),
                 rank: i as i32 + 1,
                 name: p.name.as_str().into(),
                 color: color(p.color),
@@ -611,9 +989,11 @@ impl State {
         // Harita etiketleri ve yapılar (mantıksal piksel).
         let ppt = self.camera.pixels_per_tile / scale;
         let vp = self.camera.viewport / scale;
+        let show_labels = self.settings.show_labels;
         let labels: Vec<MapLabel> = self
             .labels
             .iter()
+            .filter(|_| show_labels)
             .filter_map(|l| {
                 let p = game.player(l.player)?;
                 let span = (l.tiles as f32).sqrt() * ppt;
@@ -666,9 +1046,11 @@ impl State {
         hud.set_site_forts(game.site_count(game.human, SiteKind::Fort) as i32);
         hud.set_site_towns(game.site_count(game.human, SiteKind::Town) as i32);
         let site_size = (ppt * 3.2).clamp(10.0, 26.0);
+        let show_sites = self.settings.show_sites;
         let sites: Vec<SiteMarker> = game
             .sites()
             .iter()
+            .filter(|_| show_sites)
             .filter_map(|st| {
                 let world = Vec2::new(game.map.x(st.tile) as f32, game.map.y(st.tile) as f32) + 0.5;
                 let at = self.camera.world_to_screen(world) / scale;
@@ -707,6 +1089,94 @@ impl State {
             .collect();
         hud.set_focus_marks(ModelRc::new(VecModel::from(focus_marks)));
 
+        // Saldırı okları: cephenin ortasında, ilerleme yönünde üç köşeli ok.
+        // Kendi saldırıların açık kâğıt rengi, sana gelenler sinyal rengi.
+        let t = self.clock.elapsed().as_secs_f32();
+        let phase = if self.settings.motion >= 2 {
+            (t * 1.1).fract()
+        } else {
+            0.5
+        };
+        let mut chevrons = Vec::new();
+        // Okların aralığı ekranda ~120 px: uzaktan bakınca az, yakında sık ok.
+        let cell = ((120.0 * scale / self.camera.pixels_per_tile).round() as u32).clamp(6, 400);
+        for a in game.attacks() {
+            let threat = a.target == Some(game.human) && a.attacker != game.human;
+            if a.attacker != game.human && !threat {
+                continue;
+            }
+            let arrows = a.front_arrows(game, cell);
+            for fa in arrows.iter().filter(|f| f.tiles >= 3).take(12) {
+                let dir = Vec2::new(fa.dx, fa.dy);
+                let at = self.camera.world_to_screen(Vec2::new(fa.x, fa.y)) / scale;
+                if at.x < -40.0 || at.y < -40.0 || at.x > vp.x + 40.0 || at.y > vp.y + 40.0 {
+                    continue;
+                }
+                let side = Vec2::new(-dir.y, dir.x);
+                for i in 0..3 {
+                    let u = (i as f32 + phase) / 3.0;
+                    // Oklar cephenin biraz gerisinden çizgiyi aşarak akar.
+                    let c = at + dir * ((u - 0.65) * 40.0);
+                    // Yerel 32 px kutuda köşeli ok.
+                    let o = Vec2::splat(16.0);
+                    let tip = o + dir * 4.5;
+                    let w1 = o - dir * 4.5 + side * 9.0;
+                    let w2 = o - dir * 4.5 - side * 9.0;
+                    chevrons.push(Chevron {
+                        x: c.x - 16.0,
+                        y: c.y - 16.0,
+                        commands: format!(
+                            "M {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1}",
+                            w1.x, w1.y, tip.x, tip.y, w2.x, w2.y
+                        )
+                        .into(),
+                        opacity: (u * std::f32::consts::PI).sin().clamp(0.0, 1.0),
+                        threat,
+                    });
+                }
+            }
+        }
+
+        hud.set_chevrons(ModelRc::new(VecModel::from(chevrons)));
+
+        // Stratejik nokta el değiştirince genişleyen halka.
+        let owners: Vec<Option<PlayerId>> = game
+            .sites()
+            .iter()
+            .map(|st| game.owner_at(st.tile))
+            .collect();
+        if self.site_owners.len() == owners.len() && self.settings.motion >= 1 {
+            for (i, (&now, &before)) in owners.iter().zip(&self.site_owners).enumerate() {
+                if now != before {
+                    let c = now
+                        .and_then(|o| game.player(o))
+                        .map_or(Color::from_rgb_u8(0xf2, 0xed, 0xe2), |p| color(p.color));
+                    self.rings.push((game.sites()[i].tile, Instant::now(), c));
+                }
+            }
+        }
+        self.site_owners = owners;
+        const RING: f32 = 0.9;
+        self.rings.retain(|r| r.1.elapsed().as_secs_f32() < RING);
+        let rings: Vec<Ring> = self
+            .rings
+            .iter()
+            .map(|&(tile, start, c)| {
+                let e = (start.elapsed().as_secs_f32() / RING).min(1.0);
+                let ease = 1.0 - (1.0 - e).powi(3);
+                let world = Vec2::new(game.map.x(tile) as f32, game.map.y(tile) as f32) + 0.5;
+                let at = self.camera.world_to_screen(world) / scale;
+                Ring {
+                    x: at.x,
+                    y: at.y,
+                    size: 14.0 + 52.0 * ease,
+                    opacity: (1.0 - e).powf(1.5),
+                    color: c,
+                }
+            })
+            .collect();
+        hud.set_rings(ModelRc::new(VecModel::from(rings)));
+
         // Seçili gemi hayatta değilse seçimi temizle.
         if let Some(sid) = self.selected_ship
             && game.ship(sid).is_none()
@@ -727,6 +1197,8 @@ impl State {
                 let selected = self.selected_ship == Some(s.id);
                 let size = if s.is_warship() {
                     ship_base * 1.15
+                } else if s.is_trade() {
+                    ship_base * 0.8
                 } else {
                     ship_base * 0.92
                 };
@@ -743,6 +1215,7 @@ impl State {
                     angle: s.heading.to_degrees(),
                     color: color(game.player(s.owner)?.color),
                     warship: s.is_warship(),
+                    trade: s.is_trade(),
                     selected,
                     retreating: s.is_retreating(),
                     hp_frac: (s.hp / s.max_hp.max(1.0)).clamp(0.0, 1.0),
@@ -782,6 +1255,8 @@ impl State {
             hud.set_ship_title(
                 if ship.is_warship() {
                     "Savaş gemisi"
+                } else if ship.is_trade() {
+                    "Ticaret gemisi"
                 } else {
                     "Taşıma gemisi"
                 }
@@ -795,7 +1270,7 @@ impl State {
                 let vet = ship.veterancy();
                 let stars = "★".repeat(vet as usize);
                 format!(
-                    "{}{} · {} batırma · Menzil {:.0} · Hasar {:.0}",
+                    "{}{}, {} batırma, menzil {:.0}, hasar {:.0}",
                     Ship::veterancy_title(vet),
                     if stars.is_empty() {
                         String::new()
@@ -806,13 +1281,15 @@ impl State {
                     ship.effective_range(&game.rules),
                     ship.effective_damage(&game.rules),
                 )
+            } else if ship.is_trade() {
+                trade_meta(game, ship)
             } else {
                 let status = if ship.is_retreating() {
                     "Geri çekiliyor"
                 } else {
                     "Çıkarma seferinde"
                 };
-                format!("{} asker · {status}", fmt(ship.troops()))
+                format!("{} asker, {}", fmt(ship.troops()), status.to_lowercase())
             };
             hud.set_ship_meta(meta.into());
 
@@ -892,29 +1369,36 @@ impl State {
             hud.set_hover_y(pos.y);
             hud.set_hover_color(color(owner_p.map_or(0xffffff, |p| p.color)));
             let title = if s.is_warship() {
-                format!("Savaş gemisi · {}", owner_p.map_or("", |p| p.name.as_str()))
+                format!("Savaş gemisi ({})", owner_p.map_or("", |p| p.name.as_str()))
+            } else if s.is_trade() {
+                format!(
+                    "Ticaret gemisi ({})",
+                    owner_p.map_or("", |p| p.name.as_str())
+                )
             } else {
                 format!(
-                    "Taşıma gemisi · {}",
+                    "Taşıma gemisi ({})",
                     owner_p.map_or("", |p| p.name.as_str())
                 )
             };
             let detail = if s.is_warship() {
                 format!(
-                    "{:.0}/{:.0} can · {} · {} batırma",
+                    "{:.0}/{:.0} can, {}, {} batırma",
                     s.hp.max(0.0),
                     s.max_hp,
                     Ship::veterancy_title(s.veterancy()),
                     s.kills()
                 )
+            } else if s.is_trade() {
+                trade_meta(game, s)
             } else {
                 format!(
-                    "{} asker · {:.0}/{:.0} can{}",
+                    "{} asker, {:.0}/{:.0} can{}",
                     fmt(s.troops()),
                     s.hp.max(0.0),
                     s.max_hp,
                     if s.is_retreating() {
-                        " · Geri çekiliyor"
+                        ", geri çekiliyor"
                     } else {
                         ""
                     }
@@ -945,22 +1429,30 @@ impl State {
                     format!("{terrain_name} {}", game.map.magnitude(t))
                 };
                 let structure = game.unit_at(t).map(|u| match u.kind {
-                    UnitKind::City => " · Şehir",
-                    UnitKind::DefensePost => " · Savunma noktası",
-                    UnitKind::Port => " · Liman",
+                    UnitKind::City => ", şehir",
+                    UnitKind::DefensePost => ", savunma noktası",
+                    UnitKind::Port => ", liman",
                 });
                 let site = game.site_at(t).map(|st| match st.kind {
                     SiteKind::Mine => format!(
-                        " · Altın madeni (+{:.0} altın/sn)",
+                        ", altın madeni (+{:.0} altın/sn)",
                         game.rules.mine_gold_per_tick * game.rules.tick_hz as f64
                     ),
-                    SiteKind::Fort => format!(" · Kale ({} kare savunma)", game.rules.fort_range),
+                    SiteKind::Fort => format!(", kale ({} kare savunma)", game.rules.fort_range),
                     SiteKind::Town => format!(
-                        " · Kasaba (+{} asker sınırı)",
+                        ", kasaba (+{} asker sınırı)",
                         fmt(game.rules.town_troop_cap)
                     ),
                 });
-                let terrain = format!("{terrain}{}", site.unwrap_or_default());
+                let river = if game.map.is_river(t) {
+                    format!(
+                        ", nehir (+{:.0} altın/sn)",
+                        game.rules.river_gold_per_tile * game.rules.tick_hz as f64
+                    )
+                } else {
+                    String::new()
+                };
+                let terrain = format!("{terrain}{river}{}", site.unwrap_or_default());
 
                 // Bu kareye benim saldırım nasıl işler: eğim ve savunma çarpanı.
                 let note = if game.phase == GamePhase::Playing
@@ -977,10 +1469,36 @@ impl State {
                     } else if slope < 0.99 {
                         parts.push(format!("yokuş aşağı ×{slope:.2} kayıp"));
                     }
-                    if def > 1.01 {
+                    if let Some(o) = game.owner_at(t)
+                        && game.is_traitor(o)
+                    {
+                        parts.push(
+                            format!("hain, ×{} kayıp", game.rules.traitor_defense_mult)
+                                .replace('.', ","),
+                        );
+                    } else if def > 1.01 {
                         parts.push(format!("tahkimat ×{def:.0} kayıp"));
                     }
-                    if parts.is_empty() {
+                    if game.map.is_river(t) {
+                        parts.push(format!(
+                            "nehir geçişi ×{:.1} kayıp, ×{:.0} süre",
+                            game.rules.river_loss_mult, game.rules.river_speed_mult
+                        ));
+                    }
+                    if let Some((depth, f)) = game
+                        .owner_at(t)
+                        .and_then(|o| game.supply_status(game.human, o))
+                        && game.rules.supply_range > 0
+                    {
+                        if f > 1.01 {
+                            parts.push(format!("ikmal {depth} kare, ×{f:.1} kayıp"));
+                        } else {
+                            parts.push(format!("ikmal {depth}/{} kare", game.rules.supply_range));
+                        }
+                    }
+                    if game.owner_at(t).is_some_and(|o| game.allied(game.human, o)) {
+                        "Müttefikin: saldıramazsın. Sağ tık diplomasi.".to_string()
+                    } else if parts.is_empty() {
                         String::new()
                     } else {
                         format!("Saldırırsan: {}", parts.join(", "))
@@ -995,7 +1513,7 @@ impl State {
                         hud.set_hover_color(color(p.color));
                         hud.set_hover_detail(
                             format!(
-                                "{} asker · {} toprak · {}{}",
+                                "{} asker, {} toprak, {}{}",
                                 fmt(p.troops),
                                 pct(p.tiles as f64 / land),
                                 terrain,
@@ -1068,6 +1586,13 @@ impl State {
     }
 
     fn pointer(&mut self, kind: i32, button: i32, px: Vec2, ratio: f64) {
+        // 3: imleç haritadan çıktı. Sürükleme sürüyorsa bırakma gelene kadar bekle.
+        if kind == 3 {
+            if self.pointer.down.is_none() {
+                self.pointer.pos = Vec2::splat(-1.0e6);
+            }
+            return;
+        }
         let prev = self.pointer.pos;
         self.pointer.pos = px;
         match kind {
@@ -1083,6 +1608,8 @@ impl State {
                         self.pointer.dragged = true;
                     }
                     if self.pointer.dragged {
+                        self.cam_goal = None;
+                        self.zoom_goal = None;
                         self.camera.pan(px - prev);
                     }
                 }
@@ -1111,8 +1638,16 @@ impl State {
                                 Ok(()) => self.toast("Devriye noktası taşındı"),
                                 Err(e) => self.toast(capitalize(&e.to_string())),
                             }
+                        } else if let Some(game) = self.game.as_ref()
+                            && game.phase == GamePhase::Playing
+                            && let Some(o) = self.tile_at(px).and_then(|t| game.owner_at(t))
+                            && o != game.human
+                        {
+                            self.selected_ship = None;
+                            self.diplo_target = Some(o);
                         } else {
                             self.selected_ship = None;
+                            self.diplo_target = None;
                         }
                     }
                     _ => {}
@@ -1174,6 +1709,13 @@ fn key(state: &mut State, ui: &AppWindow, text: &str) -> bool {
     if is(Key::F11) {
         let w = ui.window();
         w.set_fullscreen(!w.is_fullscreen());
+        state.settings.fullscreen = w.is_fullscreen();
+        hud.set_opt_fullscreen(state.settings.fullscreen);
+        let _ = state.settings.save();
+        return true;
+    }
+    if text.eq_ignore_ascii_case("o") {
+        hud.set_settings_open(true);
         return true;
     }
     if is(Key::F9) {
@@ -1182,8 +1724,16 @@ fn key(state: &mut State, ui: &AppWindow, text: &str) -> bool {
     }
     if text.eq_ignore_ascii_case("m") {
         let msg = match state.music.as_mut().map(|m| m.toggle()) {
-            Some(true) => "Müzik açık",
-            Some(false) => "Müzik kapalı",
+            Some(on) => {
+                state.settings.music_on = on;
+                hud.set_opt_music_on(on);
+                let _ = state.settings.save();
+                if on {
+                    "Müzik açık"
+                } else {
+                    "Müzik kapalı"
+                }
+            }
             None => "Ses aygıtı bulunamadı",
         };
         state.toast(msg);
@@ -1197,6 +1747,8 @@ fn key(state: &mut State, ui: &AppWindow, text: &str) -> bool {
             hud.set_help(false);
         } else if state.tool.is_some() {
             state.tool = None;
+        } else if state.diplo_target.is_some() {
+            state.diplo_target = None;
         } else if state.selected_ship.is_some() {
             state.selected_ship = None;
         } else {
@@ -1219,6 +1771,16 @@ fn key(state: &mut State, ui: &AppWindow, text: &str) -> bool {
     let ratio = hud.get_attack_ratio();
     match text.to_lowercase().as_str() {
         " " => state.paused = !state.paused,
+        "y" => hud.set_plan(0),
+        "u" => hud.set_plan(1),
+        "b" => {
+            // Bölge seçiliyse B bölge boyunu değiştirir.
+            if hud.get_plan() == 2 {
+                hud.set_zone_size((hud.get_zone_size() + 1) % 3);
+            } else {
+                hud.set_plan(2);
+            }
+        }
         "1" | "2" | "3" => state.speed = text.parse().unwrap_or(1),
         "c" => {
             state.tool = if state.tool == Some(Tool::City) {
@@ -1256,6 +1818,17 @@ fn key(state: &mut State, ui: &AppWindow, text: &str) -> bool {
             }
         }
         "r" => state.retreat_selected_ship(),
+        "i" => {
+            // İmlecin altındaki ulusun diplomasi kartı.
+            let px = state.pointer.pos;
+            let owner = state
+                .tile_at(px)
+                .and_then(|t| state.game.as_ref()?.owner_at(t));
+            match (owner, state.game.as_ref()) {
+                (Some(o), Some(g)) if o != g.human => state.diplo_target = Some(o),
+                _ => state.diplo_target = None,
+            }
+        }
         "q" => hud.set_attack_ratio((ratio - 0.05).max(0.05)),
         "e" => hud.set_attack_ratio((ratio + 0.05).min(1.0)),
         "h" => {
@@ -1286,8 +1859,13 @@ fn main() -> anyhow::Result<()> {
     let state = Rc::new(RefCell::new(State::new()));
     let hud = ui.global::<Hud>();
     // Müzik ayrı iş parçacığında sentezlenir; PBATTLE_MUTE=1 tamamen kapatır.
-    if std::env::var_os("PBATTLE_MUTE").is_none_or(|v| v != "1") {
-        state.borrow_mut().music = pbattle_audio::Music::start(true);
+    {
+        let mut s = state.borrow_mut();
+        if std::env::var_os("PBATTLE_MUTE").is_none_or(|v| v != "1") {
+            s.music = pbattle_audio::Music::start(s.settings.music_on);
+        }
+        State::push_settings(&s.settings, &hud);
+        s.apply_settings(&ui);
     }
     hud.set_save_exists(save_path().exists());
 
@@ -1372,6 +1950,25 @@ fn main() -> anyhow::Result<()> {
         s.tool = if s.tool == t { None } else { t };
     });
     on!(on_retreat_ship, |s, _ui| s.retreat_selected_ship());
+    on!(on_diplo_act, |s, _ui, code| {
+        if let (Some(t), Some(g)) = (s.diplo_target, s.game.as_mut())
+            && let Some(msg) = diplo::act(g, t, code)
+        {
+            s.toast(msg);
+        }
+    });
+    on!(on_diplo_open, |s, _ui, id| {
+        s.selected_ship = None;
+        s.diplo_target = Some(id as PlayerId);
+    });
+    on!(on_diplo_close, |s, _ui| s.diplo_target = None);
+    on!(on_answer_request, |s, _ui, yes| {
+        if let Some(g) = s.game.as_mut()
+            && let Some(msg) = diplo::answer(g, yes)
+        {
+            s.toast(msg);
+        }
+    });
     on!(on_clear_selection, |s, _ui| s.selected_ship = None);
     on!(on_pointer, |s, ui, kind, button, x, y| {
         let scale = ui.window().scale_factor();
@@ -1381,17 +1978,22 @@ fn main() -> anyhow::Result<()> {
     on!(on_scroll, |s, ui, dy, x, y| {
         let scale = ui.window().scale_factor();
         let steps = (dy / 40.0).clamp(-3.0, 3.0);
-        s.camera
-            .zoom_at(1.2f32.powf(steps), Vec2::new(x, y) * scale);
+        s.zoom(1.2f32.powf(steps), Vec2::new(x, y) * scale);
     });
     on!(on_minimap_jump, |s, _ui, fx, fy| {
         if let Some(map) = s.map() {
             let size = Vec2::new(map.width() as f32, map.height() as f32);
-            s.camera.center = Vec2::new(fx.clamp(0.0, 1.0), fy.clamp(0.0, 1.0)) * size;
-            s.camera.clamp();
+            let center = Vec2::new(fx.clamp(0.0, 1.0), fy.clamp(0.0, 1.0)) * size;
+            let ppt = s.camera.pixels_per_tile;
+            s.glide_to(center, ppt);
         }
     });
     on!(on_key, |s, ui, text| key(s, &ui, text.as_str()));
+    on!(on_settings_changed, |s, ui| s.settings_changed(&ui));
+    on!(on_settings_reset, |s, ui| {
+        State::push_settings(&Settings::default(), &ui.global::<Hud>());
+        s.settings_changed(&ui);
+    });
 
     if let Some(path) = args
         .iter()
@@ -1410,6 +2012,14 @@ fn main() -> anyhow::Result<()> {
         s.enter(game, &ui);
         if args.iter().any(|a| a == "--select-ship") {
             s.selected_ship = first_ship;
+        }
+        // Ekran görüntüsü için: ilk müttefikin diplomasi kartı açık başlar.
+        if args.iter().any(|a| a == "--diplo") {
+            let ally = s
+                .game
+                .as_ref()
+                .and_then(|g| g.diplomacy().allies_of(g.human).next());
+            s.diplo_target = ally;
         }
     } else if args.iter().any(|a| a == "--auto") {
         let mut s = state.borrow_mut();
@@ -1439,8 +2049,10 @@ fn main() -> anyhow::Result<()> {
             }
             s.scale = scale;
             s.step(&ui);
+            s.animate_camera();
             s.render(&ui);
             s.sync_hud(&ui);
+            s.plan_hud(&ui);
             ui.window().request_redraw();
         }
     });
@@ -1452,7 +2064,7 @@ fn main() -> anyhow::Result<()> {
 fn preview_caption(s: &State) -> String {
     match &s.preview {
         Some(m) => format!(
-            "{} × {} · {} kara karesi · tohum {}",
+            "{} × {} kare, {} kara karesi, tohum {}",
             m.width(),
             m.height(),
             fmt(m.land_count() as f64),
@@ -1460,4 +2072,21 @@ fn preview_caption(s: &State) -> String {
         ),
         None => String::new(),
     }
+}
+
+/// Ticaret gemisinin yükü ve rotası (ipucu ve gemi kartı).
+fn trade_meta(game: &Game, s: &Ship) -> String {
+    let dest = match s.kind {
+        pbattle_core::ShipKind::Trade { dest_owner, .. } => game
+            .player(dest_owner)
+            .map_or("?".to_string(), |p| p.name.clone()),
+        _ => String::new(),
+    };
+    format!(
+        "{} altınlık yük, varış limanı: {}, {:.0}/{:.0} can",
+        fmt(s.cargo()),
+        dest,
+        s.hp.max(0.0),
+        s.max_hp
+    )
 }

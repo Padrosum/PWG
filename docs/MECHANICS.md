@@ -8,7 +8,8 @@ karşılıklarını listeler. Referanslar `openfrontio/OpenFrontIO` deposunun
 
 - Bütün oyun tek oyunculudur; "Bot" ve "Ulus" aynı yapay zekâyı farklı
   çarpanlarla kullanır.
-- İttifak, ticaret gemileri, tren, MIRV, SAM ve nükleer silahlar henüz dışarıdadır.
+- Tren, MIRV, SAM ve nükleer silahlar henüz dışarıdadır. İttifak ve ticaret
+  gemileri Pbattle'a göre uyarlandı (aşağıda "Diplomasi" ve "Ekonomi").
 - Sunucu/istemci ayrımı yoktur; niyet doğrudan `Game` çağrısıdır.
 
 ## Ordu
@@ -59,7 +60,8 @@ oluşturur.
 | Yapılar arası en az mesafe | 15 kare | — | `Config.structureMinDist` |
 
 Altın geliri: insan/ulus tick başına 100, bot 50, tamamlanmış liman başına +30;
-üst sınır 100.000.000 (`goldAdditionRate`). Yapılar ele geçirilince el
+üst sınır 100.000.000 (`goldAdditionRate`). Pbattle bunlara toprak, maden, nehir
+ve ticaret kalemlerini ekler (aşağıda "Ekonomi"). Yapılar ele geçirilince el
 değiştirir; inşaat hâlindeki yapı yıkılır ve sayaç iade edilir.
 
 ## Deniz (v0.2)
@@ -128,6 +130,142 @@ ve eski kayıtlar varsayılanlarla açılır.
 - **Öncelik zarı:** Cephe önceliğindeki zar sürekli değerlidir. Önceki tam sayı zar
   eşitlikleri kare numarasıyla bozuyor, her saldırıyı haritanın kuzeybatısına
   kaydırıyordu.
+
+## Nehirler, ikmal ve zorluk (Pbattle'ın kendi kuralları)
+
+- **Nehir üretimi:** Kara karelerinde 5. bit (sudaki okyanus biti) nehir
+  işaretidir (`RIVER_BIT`); OpenFront harita biçimiyle çakışmaz. Bütün sulardan
+  öncelikli taşkın (priority flood) yapılır: kareler yükseklik sırasıyla işlenir,
+  her kare kendisine ulaşılan komşusuna akar. Yükseklik `0,6·mag + 0,09·suya
+  uzaklık + 9·eğik gürültü`dür. Kıyıya doğru eğim geniş çukurları önler: çukurda
+  akış düz çizgi olur. Gürültü kafes eksenine yapışmasın diye 37° döndürülür.
+  Düzlükteki eşitlikler kare numarasıyla değil, adım sayısı ve rastgele bir
+  payla bozulur. Kaynaklar yükseklik 14-29 arası, suya en az `kenar/24` adım
+  uzak karelerdir; sayı `kara/30.000 × yoğunluk`. Kollar birleşince akış dik
+  komşuya da taşar, nehir iki kare genişler.
+  (Önce Dijkstra en ucuz yol denendi: düzgün maliyet alanında jeodezikler
+  cetvel gibi düz çıktı.)
+- **Nehir geçişi:** Nehir karesini almak kayıpta `×1,8`, sürede `×3`. Süre
+  çarpanı tarafsız topraktaki `[5, 100]` kırpmasından sonra uygulanır; yoksa
+  büyük ordu nehri hiç hissetmezdi. Ölçüm: 60 tickte nehir ötesinde 298 yerine
+  246 kare (tek karelik nehir yaklaşık üç sütunluk zaman).
+- **Nehir geliri:** Sahip olunan her nehir karesi tick başına `+0,5` altın.
+- **İkmal hattı:** Düşman toprağında alınan her kareye bir derinlik yazılır:
+  saldırganın komşu karelerinden en sığının bir fazlası. Saldırıdan önceki toprak
+  ve ele geçirilen kasaba ya da kale 0'dır (ileri üs). Derinlik `supply_range`
+  (olağan 35) üstüne çıkınca kayıp `1 + (d - menzil)/menzil` ile artar (tavan
+  `×3`), süre bunun yarısı kadar. Tarafsız toprağa uygulanmaz. Ölçüm (200×12
+  şerit, aynı ordu): ikmalsiz cephe 199. sütuna varır, ikmalli 130'da tükenir,
+  yol üstündeki kasabayla 166'ya uzanır.
+- **Zorluk:** Asker ve büyüme çarpanları çekirdekte (`Difficulty`), karar biçimi
+  `pbattle_ai::Profile`'da:
+
+  | | Kolay | Normal | Zor | Acımasız |
+  |---|---|---|---|---|
+  | Düşünme aralığı (tick) | 8 | 4 | 3 | 2 |
+  | Yedek (barış / saldırı altında) | %45 / %60 | %30 / %45 | %26 / %40 | %22 / %35 |
+  | Saldırı eşiği (düşman/kendi asker) | 0,6 | 0,9 | 1,05 | 1,25 |
+  | Gönderilen pay | %20 | %25 | %28 | %32 |
+  | Noktalara yönelir, savunma kurar | hayır | evet | evet | evet |
+  | İnsan oyuncuya ağırlık | ×1,25 (kaçınır) | ×1 | ×0,9 | ×0,75 (kollar) |
+  | Ordu sınırı, başlangıç, büyüme | ×0,5, 12.500, ×0,9 | ×0,75, 18.750, ×0,95 | ×1, 25.000, ×1 | ×1,25, 31.250, ×1,06 |
+
+  Ölçüm (512×320, 3 tohum, 2,5 dk, insan hiç oynamıyor): en büyük ulus kolay
+  45 bin, normal 59 bin, zor 67 bin, acımasız 80 bin kare; boş duran insan
+  yalnız acımasızda silinir.
+
+## Saldırı planları (Pbattle'ın kendi kuralları)
+
+- **Yayıl:** eski davranış. Ordunun seçilen payı gider, cephe bütün sınırda
+  ilerler, tıklanan kare odak olur. Aynı hedefe süren yayılmaya eklenir.
+- **Hücum:** tıklanan kareye 5 kare genişliğinde bir koridor açar; hedefin 3
+  kare çevresi alınınca durur.
+- **Bölge:** tıklanan noktanın çevresini (yarıçap 6, 11 ya da 18 kare) ve oraya
+  uzanan 4 kare genişliğinde koridoru alır, durur.
+- Planlı saldırılar ayrı saldırıdır, yayılmaya eklenmez. Bölge ya da koridor
+  dışındaki kareler cepheye girmez; cephe kalmayınca saldırı biter ve artan
+  asker geri döner. Koridor, saldırganın hedefe en yakın sınır karesinden çıkar.
+- Gereken asker **prova** ile bulunur: oyunun bir kopyasında plan önce eldeki
+  bütün askerle oynanır (yol açık mı, ne harcanır), sonra harcananın 1,2 katıyla;
+  tutmazsa ×1,35 artırılarak en çok beş kez. Gönderilen, tutan miktarın 1,1
+  katıdır. Az askerle saldırı daha pahalı olduğu için (savunma oranı) tek
+  provayla bulunmaz. Prova büyük haritada 6 ms'nin altında sürer; fare hedefte
+  180 ms duraksayınca yapılır.
+- Ölçüm (60×30 düz harita, yarıçap 5): tarafsız bölge 167 kare için ~3,5 bin,
+  aynı bölge 20 bin askerli düşmanda ~17,9 bin asker.
+
+## Ekonomi (Pbattle'ın kendi kuralları)
+
+Gelir tick başına kalemlerin toplamıdır (`Game::income`, üst çubukta altının
+üstüne gelince saniyelik döküm):
+
+| Kalem | Değer |
+|---|---|
+| Taban | insan/ulus 100, kabile 50 |
+| Toprak | `√kare × 1` (kabileye yarısı): 10.000 kare +100, 40.000 kare +200 |
+| Liman | tamamlanmış liman başına +30 |
+| Maden | maden başına +40 |
+| Nehir | nehir karesi başına +0,5 |
+| Ticaret | varan seferlerin kayan ortalaması (`trade_rate`, tick başına %1 söner, ~100 sn pencere) |
+
+Toprak kalemi büyümeyi ödüllendirir ama karekök yüzünden dev ülkeyi kaçırmaz.
+
+- **Ticaret gemisi:** Her tamamlanmış liman 12 sn'de bir (`trade_interval_ticks`
+  120) sefer açmayı dener; oyuncunun yoldaki ticaret gemisi liman başına 2'yi
+  geçmez. Hedef, aynı denizdeki başka bir ulusun limanıdır; müttefik ve dost
+  limanlar ağırlıklı seçilir (taban 4, müttefik +6, tutum/25 en çok ±). Ambargo
+  (iki yönden biri) ya da süren savaş seferi engeller.
+- **Yük:** `4.000 + 60 × rota uzunluğu`, müttefikle ×1,25. Varışta liman hâlâ
+  alıcınınsa ve ticaret açıksa **iki taraf da** yük kadar altın alır; alıcının
+  tutumu +1,5, gönderenin +1. Değilse yük kaybolur.
+- **Gemi:** hız 1,1 kare/tick, 260 can (üç top mermisi).
+- **Abluka:** Savaş gemisi ticaret gemisine yalnız sahibiyle savaştaysa ya da
+  ona ambargo koymuşsa ateş eder; müttefik gemilerine hiç ateş etmez. Batırılan
+  ticaret gemisinin yükünün yarısı ganimettir; sahibinin tutumu -10.
+- **Ölçüm** (512×320, 8 ulus + 3 kabile, 8 dk, `diplo_lab`): 4-95 sefer (deniz
+  bağlantısına göre), sefer başı ~5-6 bin altın; liman sahibi ulusların ticaret
+  kalemi tick başına 20-225, yani taban gelirle aynı mertebede.
+
+## Diplomasi (OpenFront ittifak kuralları üstüne Pbattle'ın tutum sistemi)
+
+- **Teklif:** `propose_alliance` 15 sn (`alliance_request_ticks` 150) bekler.
+  Karşılıklı teklif hemen ittifak olur. Ret ya da cevapsızlık aynı ulusa 60 sn
+  (cevapsızlıkta 30 sn) yeni teklif yasağı getirir. Kabileler diplomasiye
+  katılmaz. Bir ulusun en çok 3 müttefiki olur.
+- **İttifak:** 5 dk (`alliance_ticks` 3000). Son 60 sn'de uzatma teklif edilir,
+  kabul edilirse süre yeniden 5 dk olur. İttifak kurulunca aralarındaki kara
+  saldırıları geri çağrılır (asker iade), çıkarma gemileri geri döner. Müttefike
+  saldırı ve çıkarma `ActionError::Allied` ile reddedilir.
+- **İhanet:** `betray` ittifakı süresinden önce bozar. Hain 45 sn
+  (`traitor_ticks` 450) boyunca savunmada kayıp çarpanı `×0,5` alır (ona
+  saldıran yarı kayıp verir; savunma noktası ve kale çarpanının üstüne
+  çarpılır). Kurbanın tutumu -80, herkesinki -25; kurbana +6 (acıma). Hain aynı
+  kurbana 3 dk teklif edemez.
+- **Ambargo:** tek taraflı; iki yönden biri varsa ticaret yok. Konan tarafın
+  tutumu -15, kaldırılınca +5.
+- **Bağış:** yalnız müttefike; asker alıcının ordu sınırına sığdığı kadar gider.
+  Alıcının tutumu, bağışın onun varlığına oranıyla artar (en çok +20).
+- **Tutum** (`opinion`, -100..100, a'nın b'ye bakışı): saldırı başlatılınca
+  hedefin gözünde -12, süren saldırı her saniye -1,2; ittifak kurulunca +18
+  (uzatmada +6), müttefikler saniyede +0,2; ret -4. Her 5 sn'de %2 söner (yarı
+  ömür ~3 dk). Sözle: Dostça ≥45, Ilımlı ≥12, Tarafsız, Soğuk, Düşmanca ≤-45.
+- **Yapay zekâ** (`pbattle_ai::diplomacy`, 3 sn'de bir, yalnız uluslar):
+  - Teklif puanı: `tutum/100 + (güç oranı - 1)·0,25 [-0,25, 0,3] + ortak düşman
+    0,3 - ona saldırıyorsam 0,35 - müttefik başına 0,15 - hain 0,6 - insana
+    (1 - insan_ağırlığı) - önde gidene (pay - 0,45)·2 + uzatma 0,2`, ±0,15 zar;
+    >0 ise kabul. Kolay uluslar insana daha kolay, Acımasızlar daha zor evet der.
+  - Biten ittifakı puan >0 ise uzatır; kendinden güçlü biri saldırıyorsa (ya da
+    yalnızsa, ara sıra) komşulardan en yüksek puanlıya teklif eder.
+  - Tutum < -45 ise ambargo koyar, > -15 olunca kaldırır.
+  - Saldırı altındaki müttefikine (tutum ≥15) ordusu boşalmışsa asker, kendisi
+    zenginse altın yollar.
+  - İhanet zorluğa bağlıdır (`Profile::treachery`: Kolay 0, Normal 0,2, Zor 0,3,
+    Acımasız 0,45): müttefik en az 60 sn'liktir, sınırdaştır, ordusu kendisininkinin
+    bu oranının altındadır, tutumu `35 + 60·treachery` altındadır; 3 sn'de %12
+    şansla bozar ve saldırır. Saldırı hedefi seçerken hain ×0,7, nefret edilen
+    komşu en çok ×0,5 cazip; sevilen komşu ×(1 + tutum/100) caydırıcı.
+  - Ölçüm (8 dk, 3 tohum): 3-6 ittifak, 0-2 uzatma, Kolay ve Normal'de ihanet
+    yok, Zor ve Acımasız'da 1-2 ihanet.
 
 ## Zafer
 

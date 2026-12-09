@@ -29,6 +29,12 @@ pub struct Player {
     pub built_cities: u32,
     pub built_defense_posts: u32,
     pub built_ports: u32,
+    /// Ticaret gelirinin tick başına kayan ortalaması.
+    #[serde(default)]
+    pub trade_rate: f64,
+    /// Oyun boyunca ticaretten kazanılan altın.
+    #[serde(default)]
+    pub trade_total: f64,
 }
 
 impl Player {
@@ -48,6 +54,8 @@ impl Player {
             built_cities: 0,
             built_defense_posts: 0,
             built_ports: 0,
+            trade_rate: 0.0,
+            trade_total: 0.0,
         }
     }
 

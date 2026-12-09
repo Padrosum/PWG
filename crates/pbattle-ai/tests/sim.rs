@@ -107,3 +107,91 @@ fn ai_builds_ports_warships_and_invades_across_sea() {
         .count();
     assert!(east_by_ai > 0, "AI deniz taşıtıyla doğu adasına çıkmalı");
 }
+
+fn run_at(seed: u64, ticks: u32, difficulty: pbattle_core::Difficulty) -> Game {
+    let map = Map::generate(seed, 512, 320, 0.42).unwrap();
+    let rules = Rules {
+        difficulty,
+        win_land_ratio: 2.0,
+        ..Rules::default()
+    };
+    let mut g = Game::new(map, "Oyuncu".into(), 8, 3, rules, seed);
+    let t = g.random_land_tile();
+    g.spawn_human(t).unwrap();
+    for _ in 0..ticks {
+        g.tick();
+        pbattle_ai::think(&mut g);
+    }
+    g
+}
+
+#[test]
+fn harder_difficulty_plays_harder() {
+    use pbattle_core::{Difficulty, PlayerKind};
+    // Hiç oynamayan bir insan oyuncu ve üç tohum: zorluk arttıkça en büyük
+    // ulus daha çok toprak toplamalı, boş duran insan daha az toprakla kalmalı.
+    // Ölçülen (8 Aralık 2026): en büyük ulus kolay 45k, normal 59k, zor 67k,
+    // acımasız 80k kare; insan yalnız acımasızda silinir.
+    let mut summary = Vec::new();
+    for d in Difficulty::ALL {
+        let mut human = 0u32;
+        let mut biggest = 0u32;
+        for seed in [21, 22, 23] {
+            let g = run_at(seed, 1500, d);
+            human += g
+                .player(g.human)
+                .map_or(0, |p| if p.alive { p.tiles } else { 0 });
+            biggest += g
+                .players()
+                .iter()
+                .filter(|p| p.kind == PlayerKind::Nation)
+                .map(|p| p.tiles)
+                .max()
+                .unwrap_or(0);
+        }
+        summary.push((d, human, biggest));
+    }
+    eprintln!("{summary:?}");
+    let (_, easy_human, easy_big) = summary[0];
+    let (_, brutal_human, brutal_big) = summary[3];
+    assert!(brutal_big > easy_big, "{summary:?}");
+    assert!(brutal_human <= easy_human, "{summary:?}");
+}
+
+#[test]
+fn nations_ally_and_trade() {
+    use pbattle_core::{Difficulty, DiploEvent};
+    // Zor: ihanet de görülebilsin. Tohum ölçümde (diplo_lab 23 8 2) ittifak,
+    // ihanet ve 70+ ticaret seferi verdi; burada daha kısa koşulur.
+    let map = Map::generate(23, 512, 320, 0.42).unwrap();
+    let rules = Rules {
+        difficulty: Difficulty::Hard,
+        ..Rules::default()
+    };
+    let mut g = Game::new(map, "Oyuncu".into(), 8, 3, rules, 23);
+    let t = g.random_land_tile();
+    g.spawn_human(t).unwrap();
+    let (mut formed, mut trades) = (0, 0);
+    for _ in 0..3000 {
+        g.tick();
+        pbattle_ai::think(&mut g);
+        for e in g.take_events() {
+            match e {
+                DiploEvent::Formed { .. } => formed += 1,
+                DiploEvent::TradeArrived { .. } => trades += 1,
+                _ => {}
+            }
+        }
+        // Müttefikler birbirine asla saldırmaz.
+        for a in g.attacks() {
+            if let Some(t) = a.target {
+                assert!(!g.allied(a.attacker, t), "müttefike saldırı");
+            }
+        }
+        if g.phase == GamePhase::Over {
+            break;
+        }
+    }
+    assert!(formed >= 1, "hiç ittifak kurulmadı");
+    assert!(trades >= 5, "yalnızca {trades} ticaret seferi vardı");
+}

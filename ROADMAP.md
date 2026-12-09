@@ -27,6 +27,10 @@
 - [x] Yapay zekânın noktalara ve odağa yönelmesi
 - [x] Kabartma gölgesi, eş yükselti çizgileri, zirve taraması
 - [x] Arayüzde anti-slop geçişi (`DESIGN.md`), ekran dışı harita anlık görüntüsü
+- [x] Nehirler: öncelikli taşkınla akış ağı, geçiş cezası, nehir boyu gelir
+- [x] İkmal hattı: düşman toprağında derinlik cezası, kasaba ve kale ileri üs
+- [x] Dört zorluk (Acımasız eklendi), zorluğa bağlı yapay zekâ davranışı
+- [x] Ayarlar menüsü: ses, görüntü, oyun, yeni oyun kuralları; kalıcı dosya
 
 ## v0.4 — stratejik silahlar
 
@@ -35,11 +39,15 @@
 - [ ] Fallout: savunma çarpanı ve görsel
 - [ ] Nükleer yörünge çizimi, patlama halkaları
 
-## v0.5 — diplomasi
+## v0.5 — diplomasi ve ekonomi
 
-- [ ] İttifak teklifi/kabulü, süre, ihanet cezası
-- [ ] Asker/altın bağışı, liman ticareti
+- [x] İttifak teklifi/kabulü, süre (5 dk), uzatma, ihanet cezası (hain damgası)
+- [x] Asker/altın bağışı, liman ticareti (ticaret gemileri), ambargo ve abluka
+- [x] Tutum: uluslar arası bakış; saldırı, ticaret, bağış, ihanetle değişir
+- [x] Yapay zekâ diplomasisi: teklif tartma, uzatma, müttefik arama, ambargo, yardım, zorluğa bağlı ihanet
+- [x] Gelir kalemleri: taban, toprak (√kare), liman, maden, nehir, ticaret; üst çubukta döküm
 - [ ] Ortak zafer ve takım modu
+- [ ] Diplomasi ayarları (ittifak süresi, ihanet bedeli) yeni oyun menüsünde
 
 ## v0.6 — haritalar ve dağıtım
 
@@ -50,9 +58,11 @@
 
 ## v0.7 — ses ve cila
 
-- [ ] Ses efekti katmanı, müzik
-- [ ] Saldırı okları, cephe parlaması, seçim animasyonları
-- [ ] Renk körü paleti, arayüz ölçeği
+- [x] Müzik ("Cephe Hattı", kodda bestelendi)
+- [ ] Ses efekti katmanı
+- [x] Saldırı planları: yayıl, hücum, bölge; provayla asker tahmini
+- [x] Saldırı okları, fetih parıltısı, el değiştirme halkası, süzülen kamera (ayarlardan Kapalı / Sade / Tam)
+- [ ] Renk körü paleti, arayüz ölçeği (ayarlar menüsüne eklenecek)
 - [ ] Replay (deterministik kayıt oynatma)
 
 ## v1.0

@@ -39,6 +39,8 @@ fn main() {
     let colors: Vec<u32> = game.players().iter().map(|p| p.color).collect();
     r.set_palette(&colors);
     r.upload_owners(game.owner_list());
+    r.upload_changes(game.change_stamps());
+    r.tick_stamp = pbattle_core::Game::stamp(game.tick) as f32 + 0.5;
 
     // En yoğun dağ bölgesini bul (64'lük hücrelerde dağ karesi sayısı).
     let m = &game.map;
@@ -70,10 +72,28 @@ fn main() {
 
     let size = (1600u32, 1000u32);
     let map_size = Vec2::new(m.width() as f32, m.height() as f32);
+    // Nehir görünümü: ağzından 40 kare içerideki bir nehir karesi.
+    let river = (0..m.len() as u32)
+        .filter(|&t| m.is_river(t))
+        .nth(m.river_count() as usize / 3)
+        .map(|t| Vec2::new(m.x(t) as f32, m.y(t) as f32));
+    eprintln!("nehir karesi: {}", m.river_count());
+    // Cephe görünümü: en son el değiştiren kare (fetih parıltısı).
+    let now = pbattle_core::Game::stamp(game.tick);
+    let front = game
+        .change_stamps()
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| **s != 0)
+        .min_by_key(|(_, s)| now.wrapping_sub(**s))
+        .map(|(i, _)| Vec2::new(m.x(i as u32) as f32, m.y(i as u32) as f32));
     let views = [
         ("genel", None, 0.0),
         ("dag", Some(best.1), 4.0),
         ("yakin", Some(best.1), 14.0),
+        ("nehir", river, 7.0),
+        ("nehir-yakin", river, 22.0),
+        ("cephe", front, 6.0),
     ];
     for (name, center, ppt) in views {
         let mut cam = Camera::new(map_size, Vec2::new(size.0 as f32, size.1 as f32));
@@ -94,6 +114,8 @@ fn main() {
             fresh.set_map(&game.map);
             fresh.set_palette(&colors);
             fresh.upload_owners(game.owner_list());
+            fresh.upload_changes(game.change_stamps());
+            fresh.tick_stamp = pbattle_core::Game::stamp(game.tick) as f32 + 0.5;
             fresh
         };
         eprintln!("{}", path.display());

@@ -17,7 +17,13 @@ pbattle-audio.workspace = true
 anyhow.workspace = true
 glam.workspace = true
 ron.workspace = true
+serde.workspace = true
 slint.workspace = true
+
+[dev-dependencies]
+# Pencere açmadan arayüz görüntüsü almak için (examples/ui_snapshot.rs).
+slint = { workspace = true, features = ["renderer-software", "software-renderer-systemfonts"] }
+png = "0.18"
 
 [build-dependencies]
 slint-build.workspace = true

@@ -6,6 +6,8 @@
 
 mod attack;
 mod config;
+mod diplomacy;
+mod economy;
 mod game;
 mod naval;
 mod player;
@@ -13,9 +15,13 @@ mod rng;
 mod site;
 mod unit;
 
-pub use attack::Attack;
+pub use attack::{Attack, FrontArrow, Plan, Zone};
 pub use config::{Difficulty, Rules};
-pub use game::{ActionError, Game, GamePhase, GameStats, TickReport};
+pub use diplomacy::{
+    Alliance, AllianceRequest, DiploEvent, Diplomacy, OPINION_MAX, Stance, opinion_word,
+};
+pub use economy::Income;
+pub use game::{ActionError, Game, GamePhase, GameStats, PlanEstimate, TickReport};
 pub use naval::{Shell, Ship, ShipKind};
 pub use player::{Player, PlayerKind};
 pub use rng::Pcg32;

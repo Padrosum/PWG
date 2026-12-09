@@ -45,7 +45,7 @@ pub fn sites_per_kind(land: u32) -> u32 {
 }
 
 fn fits(map: &Map, tile: u32, kind: SiteKind) -> bool {
-    if !map.is_land(tile) || map.is_impassable(tile) {
+    if !map.is_land(tile) || map.is_impassable(tile) || map.is_river(tile) {
         return false;
     }
     match kind {
@@ -75,8 +75,8 @@ fn fits(map: &Map, tile: u32, kind: SiteKind) -> bool {
 }
 
 /// Noktaları deterministik olarak yerleştirir. Aynı tohum aynı yerleri verir.
-pub fn place_sites(map: &Map, rng: &mut Pcg32, land: u32) -> Vec<Site> {
-    let per_kind = sites_per_kind(land);
+pub fn place_sites(map: &Map, rng: &mut Pcg32, land: u32, density: f64) -> Vec<Site> {
+    let per_kind = (sites_per_kind(land) as f64 * density.clamp(0.0, 3.0)).round() as u32;
     let side = map.width().max(map.height());
     let min_dist = (side / 28).clamp(18, 70) as i64;
     let min2 = min_dist * min_dist;
