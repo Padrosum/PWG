@@ -2579,6 +2579,54 @@ component Field inherits VerticalLayout {
 }
 
 // Ana menü: solda harekât hazırlığı, sağda pafta önizlemesi üstünde radar.
+// Geliştiriciye destek düğmesi: menüde kendi bloğu, pirinç çerçeve.
+// Sinyal rengi (turuncu) birincil eyleme ayrıldığı için burada pirinç kullanılır.
+component SupportCard inherits Rectangle {
+    height: 58px;
+    border-radius: 2px;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.brass-text : Theme.brass;
+    background: ta.pressed ? #2a2416 : ta.has-hover ? #332b18 : #221d12;
+    animate background, border-color { duration: Motion.fast; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Act.open-support(); }
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        alignment: start;
+        // Kahve fincanı: gövde, kulp, buhar.
+        Path {
+            width: 26px;
+            height: 26px;
+            y: (parent.height - self.height) / 2;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: Theme.brass-text;
+            stroke-width: 1.6px;
+            fill: transparent;
+            commands: "M 4 10 L 16 10 L 15 19 C 15 20.5 14 21 12.5 21 L 7.5 21 C 6 21 5 20.5 5 19 Z M 16 12 C 19.5 12 19.5 17 15.5 17 M 8 3 C 7 4.5 9 5.5 8 7 M 12 3 C 11 4.5 13 5.5 12 7";
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            Text {
+                text: "Geliştiriciye destek ol";
+                font-family: Theme.cond;
+                font-size: 17px;
+                font-weight: 700;
+                color: Theme.brass-text;
+            }
+            Label {
+                text: "Bir kahve ısmarla: buymeacoffee.com/padrosum";
+                font-size: 11px;
+            }
+        }
+    }
+}
+
 component MenuScreen inherits Rectangle {
     init => { Hud.sel = 0; }
     property <length> px: 400px;
@@ -2856,22 +2904,6 @@ component MenuScreen inherits Rectangle {
                 Key { text: "↓"; }
                 Label { text: "ya da fareyle seç; seçicilerde tekerlek ve oklar"; font-size: 11px; }
             }
-            // Destek bağlantısı: düğme değil, tıklanır bir satır.
-            HorizontalLayout {
-                alignment: center;
-                spacing: 5px;
-                Label { text: "Support Me:"; font-size: 11px; }
-                support := TouchArea {
-                    mouse-cursor: pointer;
-                    width: support-text.preferred-width;
-                    clicked => { Act.open-support(); }
-                    support-text := Label {
-                        text: "buymeacoffee.com/padrosum";
-                        font-size: 11px;
-                        color: support.has-hover ? Theme.brass-text : Theme.brass;
-                    }
-                }
-            }
         }
     }
 
@@ -2889,6 +2921,13 @@ component MenuScreen inherits Rectangle {
             Icon { y: (parent.height - self.height) / 2; kind: 32; size: 14px; tint: Theme.brass; }
             Label { text: Hud.preview-caption; color: Theme.text; }
         }
+    }
+
+    // Destek düğmesi harita alanının sağ altında: sol paneldeki listeyi itmez.
+    SupportCard {
+        width: 330px;
+        x: root.width - self.width - 24px;
+        y: root.height - self.height - 24px;
     }
 }
 

@@ -20,6 +20,7 @@ Harita bilgidir, arayüz onun önüne geçmez.
 | Oyuncu paletinde gri yok | Gri ülke dağ kuşağıyla karışıyordu. |
 | Renk körü paleti: Okabe-Ito'nun yedi rengi, sonra Tol "muted" ve "light"; ayarlardan | Kırmızı-yeşil körlüğünde ilk oyuncular birbirinden ayrılır; yine gri ve siyah yok. |
 | Arayüz ölçeği sistem ölçeğinin üstüne çarpılır (%85-%150) | Harita fiziksel pikselde çizilir; yalnız paneller ve yazı büyür. |
+| Destek düğmesi menüde harita alanının sağ altında, pirinç çerçeveli düz kart ve kahve fincanı çizgisi | Göze çarpmalı ama birincil eylemle (turuncu "Savaşa başla") yarışmamalı; sol paneldeki listeyi de itmemeli. |
 | Tekrar izlenirken komuta paneli gizli, üst çubukta "Tekrar izleniyor" | Basılamayan düğme göstermemek; durum tek yerde söylenir. |
 | Paneller düz, opak `#12161a`, 1 px kıl çizgi; gölge, gradyan, ışıma yok | Fiş kâğıdı düzdür; hiyerarşi çizgi ve aralıkla kurulur. |
 | Tek sinyal rengi: kırmızı turuncu `#e8572a` | Seçili durum, birincil eylem, hedef nişangâhı. Ekranın %5'inden azında. |
