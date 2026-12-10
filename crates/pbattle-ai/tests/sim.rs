@@ -195,3 +195,79 @@ fn nations_ally_and_trade() {
     assert!(formed >= 1, "hiç ittifak kurulmadı");
     assert!(trades >= 5, "yalnızca {trades} ticaret seferi vardı");
 }
+
+#[test]
+fn replay_reproduces_a_played_game() {
+    use pbattle_core::{Buildable, Command, Replay};
+    let map = Map::generate(21, 384, 256, 0.42).unwrap();
+    let mut g = Game::new(map, "Oyuncu".into(), 6, 2, Rules::default(), 21);
+    let mut rec = Replay::new(g.clone());
+    // Oyuncunun eylemleri: doğ, sonra aralıklarla saldır ve şehir kur.
+    let try_cmd = |g: &mut Game, rec: &mut Replay, cmd: Command| {
+        if g.apply(&cmd).is_ok() {
+            rec.record(g.tick, cmd);
+        }
+    };
+    let spawn = (0..g.map.len() as u32)
+        .find(|&t| g.is_conquerable(t) && g.owner_at(t).is_none())
+        .unwrap();
+    try_cmd(&mut g, &mut rec, Command::Spawn { tile: spawn });
+    for i in 0..900u32 {
+        g.tick();
+        pbattle_ai::think(&mut g);
+        if i % 60 == 10 {
+            let ratio = 0.2 + (i % 3) as f64 * 0.1;
+            try_cmd(
+                &mut g,
+                &mut rec,
+                Command::Attack {
+                    target: None,
+                    ratio,
+                    focus: None,
+                },
+            );
+        }
+        let city = g.tiles_of(g.human).nth(i as usize % 7);
+        if i % 150 == 70
+            && let Some(t) = city
+        {
+            try_cmd(
+                &mut g,
+                &mut rec,
+                Command::Build {
+                    what: Buildable::City,
+                    tile: t,
+                },
+            );
+        }
+        if g.phase == GamePhase::Over {
+            break;
+        }
+    }
+    assert!(
+        rec.commands.len() >= 5,
+        "yalnız {} komut",
+        rec.commands.len()
+    );
+
+    // Kayıt dosyasından geçir, sonra baştan oynat.
+    let text = ron::to_string(&rec).unwrap();
+    let back: Replay = ron::from_str(&text).unwrap();
+    let mut cur = back.cursor();
+    let mut r = back.start.clone();
+    while r.tick < g.tick {
+        assert!(
+            cur.apply_pending(&mut r),
+            "tekrar {}. tick'te ayrıştı",
+            r.tick
+        );
+        r.tick();
+        pbattle_ai::think(&mut r);
+    }
+    assert!(cur.done());
+    assert_eq!(r.owner_list(), g.owner_list());
+    for (a, b) in r.players().iter().zip(g.players()) {
+        assert_eq!(a.tiles, b.tiles, "{}", a.name);
+        assert_eq!(a.troops.to_bits(), b.troops.to_bits(), "{}", a.name);
+    }
+}

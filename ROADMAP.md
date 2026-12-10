@@ -55,7 +55,7 @@
 - [x] Menüden OpenFront harita paketi içe aktarma (klasör seçici, `H` arşivi)
 - [x] Gerçek dünya paketlerini indirme ve önbellek (OpenFront kataloğu, `$XDG_DATA_HOME/pbattle/maps`)
 - [x] Harita küçük resmi ve önizleme (oyun paletiyle `map16x.bin`'den; seçilen harita menüde)
-- [ ] AppImage (`packaging/appimage.sh`, glibc 2.36 kapsayıcısında)
+- [x] AppImage (`packaging/appimage.sh`, Debian bookworm kapsayıcısında; çıktı GLIBC_2.35 ister, ~11 MB)
 
 Sonraya: Flatpak ve AUR paketi; paketteki ulus adlarını ve başlangıç
 noktalarını yapay zekâ uluslarına vermek; 4096'dan geniş haritalar (ör.
@@ -67,8 +67,8 @@ Amazon Nehri 5536 × 276).
 - [x] Ses efekti katmanı (19 efekt kodda sentezlenir; konumlu yön ve uzaklık, ayarlarda aç/kapa ve düzey)
 - [x] Saldırı planları: yayıl, hücum, bölge; provayla asker tahmini
 - [x] Saldırı okları, fetih parıltısı, el değiştirme halkası, süzülen kamera (ayarlardan Kapalı / Sade / Tam)
-- [ ] Renk körü paleti, arayüz ölçeği (ayarlar menüsüne eklenecek)
-- [ ] Replay (deterministik kayıt oynatma)
+- [x] Renk körü paleti (Okabe-Ito ve Tol, kurallara dokunmaz) ve arayüz ölçeği (%85-%150, sistem ölçeğinin üstüne); Ayarlar > Görüntü
+- [x] Tekrar (replay): başlangıç durumu + oyuncu komutları, tick'e göre; yapay zekâ aynı tohumla aynı kararları verir. Menüde "Son oyunu izle", `--replay <dosya>`
 
 ## v1.0
 

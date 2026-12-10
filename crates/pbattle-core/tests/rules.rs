@@ -896,3 +896,27 @@ fn front_arrows_point_outward_along_the_front() {
         assert!(out > 0.5, "ok dışarı bakmalı: {ar:?}");
     }
 }
+
+#[test]
+fn colorblind_palette_is_cosmetic_and_reversible() {
+    let mut a = small_game(9);
+    let mut b = small_game(9);
+    let normal: Vec<u32> = a.players().iter().map(|p| p.color).collect();
+    b.recolor(true);
+    let cvd: Vec<u32> = b.players().iter().map(|p| p.color).collect();
+    assert_ne!(normal, cvd);
+    let mut seen = cvd.clone();
+    seen.sort_unstable();
+    seen.dedup();
+    assert_eq!(seen.len(), cvd.len(), "renk körü paletinde tekrar");
+    spawn_now(&mut a);
+    spawn_now(&mut b);
+    for _ in 0..300 {
+        a.tick();
+        b.tick();
+    }
+    assert_eq!(a.owner_list(), b.owner_list());
+    b.recolor(false);
+    let back: Vec<u32> = b.players().iter().map(|p| p.color).collect();
+    assert_eq!(back, normal);
+}

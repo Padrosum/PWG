@@ -293,6 +293,9 @@ export global Hud {
     in-out property <bool> help;
     in-out property <bool> board-open: true;
     in property <bool> save-exists;
+    // Son oyunun tekrar dosyası var; oyun ekranında tekrar izleniyor.
+    in property <bool> replay-exists;
+    in property <bool> watching;
 
     // Menü.
     in-out property <string> name: "Komutan";
@@ -334,6 +337,9 @@ export global Hud {
     in-out property <int> opt-autosave;
     // 0 kapalı, 1 sade, 2 tam.
     in-out property <int> opt-motion: 2;
+    in-out property <bool> opt-colorblind;
+    // 0 %85, 1 %100, 2 %115, 3 %130, 4 %150.
+    in-out property <int> opt-ui-scale: 1;
     in-out property <float> opt-start-ratio: 0.3;
     in-out property <int> opt-river-density: 2;
     in-out property <int> opt-supply: 2;
@@ -366,6 +372,7 @@ export global Hud {
 export global Act {
     callback start();
     callback resume-save();
+    callback watch-replay();
     callback quit();
     callback reroll();
     callback preview-changed();
@@ -401,10 +408,15 @@ export global Act {
 
 // Menülerde fare ve ok tuşlarının ortak seçimi (`Hud.sel`).
 export global Nav {
-    // Ana menü: 0 başla, 1 kayıttan devam, 2 ayarlar, 3 çıkış (kayıt yoksa 1 atlanır).
+    // Ana menü: 0 başla, 1 kayıttan devam, 2 son oyunu izle, 3 ayarlar, 4 çıkış
+    // (kayıt ya da tekrar yoksa düğmesi atlanır).
     public function menu-move(d: int) {
-        let n = Math.mod(Hud.sel + d + 4, 4);
-        Hud.sel = n == 1 && !Hud.save-exists ? Math.mod(n + d + 4, 4) : n;
+        let a = Math.mod(Hud.sel + d + 5, 5);
+        let b = Nav.menu-hidden(a) ? Math.mod(a + d + 5, 5) : a;
+        Hud.sel = Nav.menu-hidden(b) ? Math.mod(b + d + 5, 5) : b;
+    }
+    pure function menu-hidden(n: int) -> bool {
+        return (n == 1 && !Hud.save-exists) || (n == 2 && !Hud.replay-exists);
     }
     public function menu-activate() {
         if Hud.sel == 0 {
@@ -412,6 +424,8 @@ export global Nav {
         } else if Hud.sel == 1 {
             Act.resume-save();
         } else if Hud.sel == 2 {
+            Act.watch-replay();
+        } else if Hud.sel == 3 {
             Hud.settings-open = true;
         } else {
             Act.quit();
@@ -704,7 +718,7 @@ component TopBar inherits Rectangle {
                         color: Theme.text;
                     }
                     Text {
-                        text: Hud.phase == 0 ? "Doğma evresi" : Hud.phase == 1 ? "Harekât sürüyor" : "Harekât bitti";
+                        text: Hud.watching ? "Tekrar izleniyor" : Hud.phase == 0 ? "Doğma evresi" : Hud.phase == 1 ? "Harekât sürüyor" : "Harekât bitti";
                         font-size: 11px;
                         color: Hud.phase == 0 ? Theme.warn : Theme.muted;
                     }
@@ -2339,6 +2353,7 @@ component GameScreen inherits Rectangle {
     dock-panel := CommandDock {
         x: 12px;
         y: root.height - self.height - 12px;
+        visible: !Hud.watching;
     }
 
     if Hud.ship-selected && !Hud.diplo-open: ShipCard {
@@ -2828,8 +2843,9 @@ component MenuScreen inherits Rectangle {
             spacing: 7px;
             Btn { text: "Savaşa başla"; icon: 30; hint: "Enter"; primary: true; min-height: 46px; font-size: 18px; selected: Hud.sel == 0; hovered => { Hud.sel = 0; } clicked => { Act.start(); } }
             if Hud.save-exists: Btn { text: "Kayıttan devam"; icon: 35; hint: "F9"; selected: Hud.sel == 1; hovered => { Hud.sel = 1; } clicked => { Act.resume-save(); } }
-            Btn { text: "Ayarlar"; icon: 26; hint: "O"; selected: Hud.sel == 2; hovered => { Hud.sel = 2; } clicked => { Hud.settings-open = true; } }
-            Btn { text: "Çıkış"; icon: 29; selected: Hud.sel == 3; hovered => { Hud.sel = 3; } clicked => { Act.quit(); } }
+            if Hud.replay-exists: Btn { text: "Son oyunu izle"; icon: 22; selected: Hud.sel == 2; hovered => { Hud.sel = 2; } clicked => { Act.watch-replay(); } }
+            Btn { text: "Ayarlar"; icon: 26; hint: "O"; selected: Hud.sel == 3; hovered => { Hud.sel = 3; } clicked => { Hud.settings-open = true; } }
+            Btn { text: "Çıkış"; icon: 29; selected: Hud.sel == 4; hovered => { Hud.sel = 4; } clicked => { Act.quit(); } }
             HorizontalLayout {
                 alignment: center;
                 spacing: 6px;
@@ -2982,6 +2998,21 @@ component SettingsCard inherits Frame {
                             options: ["Kapalı", "Sade", "Tam"];
                             wrap: false;
                             value <=> Hud.opt-motion;
+                            changed => { root.changed(); }
+                        }
+                    }
+                    OptRow {
+                        name: "Renk körü paleti";
+                        note: "Ülke renkleri kırmızı-yeşil körlüğünde de ayrılır.";
+                        Toggle { checked <=> Hud.opt-colorblind; toggled => { root.changed(); } }
+                    }
+                    OptRow {
+                        name: "Arayüz ölçeği";
+                        note: "Yazı ve panellerin boyu; sistem ölçeğinin üstüne çarpılır.";
+                        Cycler {
+                            options: ["%85", "%100", "%115", "%130", "%150"];
+                            wrap: false;
+                            value <=> Hud.opt-ui-scale;
                             changed => { root.changed(); }
                         }
                     }

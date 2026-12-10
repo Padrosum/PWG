@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 use glam::Vec2;
 use pbattle_audio::Cue;
 use pbattle_core::{
-    ActionError, Buildable, Difficulty, DiploEvent, Game, GamePhase, NukeKind, Plan, PlanEstimate,
-    PlayerId, Rules, Ship, SiteKind, UnitKind,
+    ActionError, Buildable, Command, Difficulty, DiploEvent, Game, GamePhase, NukeKind, Plan,
+    PlanEstimate, PlayerId, Replay, ReplayCursor, Rules, Ship, SiteKind, UnitKind,
 };
 use pbattle_map::{GenOptions, Map, Terrain};
 use pbattle_render::{Camera, MapRenderer};
@@ -132,6 +132,13 @@ struct State {
     minimap_at: Instant,
     outcome_shown: bool,
     scale: f32,
+    /// Bu oyunun tekrar kaydı: başlangıç ve oyuncunun komutları.
+    replay: Option<Replay>,
+    /// Tekrar izlenirken oynatma imleci; oyuncu girdisi oyunu değiştirmez.
+    playback: Option<ReplayCursor>,
+    /// Sistemin verdiği ölçek ve son uygulanan ölçek (arayüz ölçeği için).
+    os_scale: f32,
+    set_scale: f32,
     /// Arka plan müziği; ses aygıtı yoksa `None`.
     music: Option<pbattle_audio::Music>,
     /// Ses efektleri; müzikle aynı aygıta bağlı.
@@ -217,6 +224,10 @@ impl State {
             minimap_at: Instant::now(),
             outcome_shown: false,
             scale: 1.0,
+            replay: None,
+            playback: None,
+            os_scale: 1.0,
+            set_scale: 0.0,
             music: None,
             sfx: None,
             cues: Vec::new(),
@@ -305,7 +316,46 @@ impl State {
             rules,
             self.seed,
         );
+        self.replay = Some(Replay::new(game.clone()));
+        self.playback = None;
         self.enter(game, ui);
+    }
+
+    /// Son oyunun tekrarını baştan oynatır.
+    fn watch_replay(&mut self, ui: &AppWindow) {
+        let replay = std::fs::read_to_string(replay_path())
+            .map_err(anyhow::Error::from)
+            .and_then(|t| Ok(ron::from_str::<Replay>(&t)?));
+        match replay {
+            Ok(r) => {
+                self.write_replay();
+                self.replay = None;
+                self.playback = Some(r.cursor());
+                self.enter(r.start, ui);
+                ui.global::<Hud>().set_watching(true);
+                self.toast("Tekrar: yapay zekâ aynı kararları yeniden veriyor");
+            }
+            Err(e) => self.toast(format!("Tekrar okunamadı: {e}")),
+        }
+    }
+
+    /// Kaydı sürmekte olan oyunun tekrarını diske yazar (son oyun).
+    fn write_replay(&self) {
+        let Some(r) = &self.replay else { return };
+        if r.commands.is_empty() {
+            return;
+        }
+        let res = (|| -> anyhow::Result<()> {
+            let path = replay_path();
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            std::fs::write(path, ron::ser::to_string(r)?)?;
+            Ok(())
+        })();
+        if let Err(e) = res {
+            eprintln!("tekrar yazılamadı: {e}");
+        }
     }
 
     fn enter(&mut self, game: Game, ui: &AppWindow) {
@@ -318,6 +368,9 @@ impl State {
         self.plan_preview = None;
         self.hover_key = None;
         self.focus_pending = game.phase != GamePhase::Spawn;
+        ui.global::<Hud>().set_watching(false);
+        let mut game = game;
+        game.recolor(self.settings.colorblind);
         self.game = Some(game);
         self.map_dirty = true;
         self.paused = false;
@@ -635,6 +688,9 @@ impl State {
     }
 
     fn return_to_menu(&mut self, ui: &AppWindow) {
+        self.write_replay();
+        self.replay = None;
+        self.playback = None;
         if let Some(game) = self.game.take() {
             self.preview = Some(game.map);
         }
@@ -647,6 +703,8 @@ impl State {
         hud.set_pause_menu(false);
         hud.set_help(false);
         hud.set_save_exists(save_path().exists());
+        hud.set_replay_exists(replay_path().exists());
+        hud.set_watching(false);
     }
 
     fn focus_tile(&mut self, map: &Map, tile: u32) {
@@ -757,6 +815,9 @@ impl State {
     }
 
     fn click(&mut self, px: Vec2, ratio: f64) {
+        if self.playback.is_some() {
+            return;
+        }
         let Some(tile) = self.tile_at(px) else { return };
         let phase = match self.game.as_ref() {
             Some(g) => g.phase,
@@ -777,6 +838,7 @@ impl State {
             GamePhase::Spawn => {
                 let r = game.spawn_human(tile);
                 if r.is_ok() {
+                    rec(&mut self.replay, game.tick, Command::Spawn { tile });
                     self.cues.push((Cue::Spawn, None));
                     let map = game.map.clone();
                     self.focus_tile(&map, tile);
@@ -787,6 +849,14 @@ impl State {
                 Some(Tool::City) => {
                     let r = game.build_at(game.human, Buildable::City, tile);
                     if r.is_ok() {
+                        rec(
+                            &mut self.replay,
+                            game.tick,
+                            Command::Build {
+                                what: Buildable::City,
+                                tile,
+                            },
+                        );
                         self.tool = None;
                         self.cues.push((Cue::Build, Some(tile)));
                     }
@@ -795,6 +865,14 @@ impl State {
                 Some(Tool::DefensePost) => {
                     let r = game.build_at(game.human, Buildable::DefensePost, tile);
                     if r.is_ok() {
+                        rec(
+                            &mut self.replay,
+                            game.tick,
+                            Command::Build {
+                                what: Buildable::DefensePost,
+                                tile,
+                            },
+                        );
                         self.tool = None;
                         self.cues.push((Cue::Build, Some(tile)));
                     }
@@ -803,6 +881,14 @@ impl State {
                 Some(Tool::Port) => {
                     let r = game.build_at(game.human, Buildable::Port, tile);
                     if r.is_ok() {
+                        rec(
+                            &mut self.replay,
+                            game.tick,
+                            Command::Build {
+                                what: Buildable::Port,
+                                tile,
+                            },
+                        );
                         self.tool = None;
                         self.cues.push((Cue::Build, Some(tile)));
                     }
@@ -816,15 +902,23 @@ impl State {
                     };
                     let r = game.build_at(game.human, what, tile);
                     if r.is_ok() {
+                        rec(&mut self.replay, game.tick, Command::Build { what, tile });
                         self.tool = None;
                         self.cues.push((Cue::Build, Some(tile)));
                     }
                     r
                 }
                 // Araç seçili kalır: hazır silo varsa art arda atılabilir.
-                Some(Tool::Nuke(kind)) => game.launch_nuke(game.human, kind, tile).map(|_| ()),
+                Some(Tool::Nuke(kind)) => game.launch_nuke(game.human, kind, tile).map(|_| {
+                    rec(&mut self.replay, game.tick, Command::Nuke { kind, tile });
+                }),
                 Some(Tool::Warship) => match game.build_warship(game.human, tile) {
                     Ok(id) => {
+                        rec(
+                            &mut self.replay,
+                            game.tick,
+                            Command::Warship { water: tile },
+                        );
                         self.tool = None;
                         self.cues.push((Cue::Launch, Some(tile)));
                         self.selected_ship = Some(id);
@@ -834,6 +928,11 @@ impl State {
                 },
                 Some(Tool::Transport) => match game.launch_transport(game.human, tile, ratio) {
                     Ok(id) => {
+                        rec(
+                            &mut self.replay,
+                            game.tick,
+                            Command::Transport { tile, ratio },
+                        );
                         self.tool = None;
                         self.cues.push((Cue::Launch, Some(tile)));
                         self.selected_ship = Some(id);
@@ -875,6 +974,17 @@ impl State {
                             Some(e) => game
                                 .attack_plan(game.human, owner, plan, tile, radius, e.troops)
                                 .map(|()| {
+                                    rec(
+                                        &mut self.replay,
+                                        game.tick,
+                                        Command::AttackPlan {
+                                            target: owner,
+                                            plan,
+                                            center: tile,
+                                            radius,
+                                            troops: e.troops,
+                                        },
+                                    );
                                     format!(
                                         "{}: {} asker yola çıktı, yaklaşık {} kare",
                                         plan.name(),
@@ -897,11 +1007,25 @@ impl State {
                     match game.attack_toward(game.human, owner, ratio, Some(tile)) {
                         Err(ActionError::NoBorder) => {
                             game.launch_transport(game.human, tile, ratio).map(|id| {
+                                rec(
+                                    &mut self.replay,
+                                    game.tick,
+                                    Command::Transport { tile, ratio },
+                                );
                                 self.selected_ship = Some(id);
                                 self.cues.push((Cue::Launch, Some(tile)));
                             })
                         }
                         Ok(()) => {
+                            rec(
+                                &mut self.replay,
+                                game.tick,
+                                Command::Attack {
+                                    target: owner,
+                                    ratio,
+                                    focus: Some(tile),
+                                },
+                            );
                             self.cues.push((Cue::Order, None));
                             Ok(())
                         }
@@ -1004,6 +1128,9 @@ impl State {
     }
 
     fn retreat_selected_ship(&mut self) {
+        if self.playback.is_some() {
+            return;
+        }
         let Some(ship_id) = self.selected_ship else {
             return;
         };
@@ -1011,7 +1138,14 @@ impl State {
             return;
         };
         match game.retreat_ship(game.human, ship_id) {
-            Ok(()) => self.toast("Taşıma gemisi geri çekiliyor"),
+            Ok(()) => {
+                rec(
+                    &mut self.replay,
+                    game.tick,
+                    Command::Retreat { ship: ship_id },
+                );
+                self.toast("Taşıma gemisi geri çekiliyor")
+            }
             Err(e) => self.toast(capitalize(&e.to_string())),
         }
     }
@@ -1031,6 +1165,8 @@ impl State {
         hud.set_opt_sites(s.show_sites);
         hud.set_opt_fullscreen(s.fullscreen);
         hud.set_opt_motion(s.motion as i32);
+        hud.set_opt_colorblind(s.colorblind);
+        hud.set_opt_ui_scale(s.ui_scale as i32);
         hud.set_opt_autosave(s.autosave as i32);
         hud.set_opt_start_ratio(s.start_ratio);
         hud.set_opt_river_density(s.river_density as i32);
@@ -1063,6 +1199,8 @@ impl State {
             show_sites: hud.get_opt_sites(),
             fullscreen: hud.get_opt_fullscreen(),
             motion: hud.get_opt_motion().clamp(0, 2) as u8,
+            colorblind: hud.get_opt_colorblind(),
+            ui_scale: hud.get_opt_ui_scale().clamp(0, 4) as u8,
             autosave: hud.get_opt_autosave().clamp(0, 3) as u8,
             start_ratio: hud.get_opt_start_ratio(),
             river_density: hud.get_opt_river_density().clamp(0, 3) as u8,
@@ -1077,6 +1215,13 @@ impl State {
             nukes: hud.get_opt_nukes(),
         };
         self.apply_settings(ui);
+        if self.settings.colorblind != before.colorblind
+            && let Some(g) = self.game.as_mut()
+        {
+            g.recolor(self.settings.colorblind);
+            self.map_dirty = true;
+            self.labels_at = Instant::now() - Duration::from_secs(1);
+        }
         // Nehir yoğunluğu haritayı değiştirir: menüdeki önizlemeyi yenile.
         if self.settings.river_density != before.river_density && self.game.is_none() {
             self.regenerate_preview(hud.get_map_size() as usize);
@@ -1105,6 +1250,23 @@ impl State {
         }
     }
 
+    /// Arayüz ölçeğini sistem ölçeğinin üstüne uygular. Pencere başka bir
+    /// ekrana geçip sistem ölçeği değişirse yeni taban oradan okunur.
+    fn apply_ui_scale(&mut self, ui: &AppWindow) {
+        let cur = ui.window().scale_factor();
+        if (cur - self.set_scale).abs() > 1e-3 {
+            self.os_scale = cur;
+        }
+        let want = self.os_scale * self.settings.ui_scale_factor();
+        if (cur - want).abs() > 1e-3 {
+            ui.window()
+                .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged {
+                    scale_factor: want,
+                });
+        }
+        self.set_scale = want;
+    }
+
     fn save(&mut self) {
         let Some(game) = &self.game else { return };
         let path = save_path();
@@ -1113,6 +1275,12 @@ impl State {
                 std::fs::create_dir_all(dir)?;
             }
             std::fs::write(&path, ron::ser::to_string(game)?)?;
+            match &self.replay {
+                Some(r) => std::fs::write(save_replay_path(), ron::ser::to_string(r)?)?,
+                None => {
+                    let _ = std::fs::remove_file(save_replay_path());
+                }
+            }
             Ok(())
         })();
         match res {
@@ -1128,6 +1296,17 @@ impl State {
         };
         match ron::from_str::<Game>(&text) {
             Ok(game) => {
+                self.write_replay();
+                // Kayıtla birlikte yazılmış tekrar varsa kayıt oradan sürer.
+                self.replay = std::fs::read_to_string(save_replay_path())
+                    .ok()
+                    .and_then(|t| ron::from_str::<Replay>(&t).ok())
+                    .filter(|r| {
+                        r.last_tick() <= game.tick
+                            && r.start.map.len() == game.map.len()
+                            && r.start.players().len() == game.players().len()
+                    });
+                self.playback = None;
                 self.enter(game, ui);
                 self.toast("Kayıt yüklendi");
             }
@@ -1158,6 +1337,14 @@ impl State {
         while self.acc >= step && n < 8 {
             self.acc -= step;
             n += 1;
+            if let Some(c) = self.playback.as_mut()
+                && !c.apply_pending(game)
+            {
+                self.toast = Some((
+                    "Tekrar ayrıştı: kayıttaki bir komut uygulanamadı".into(),
+                    Instant::now(),
+                ));
+            }
             let report = game.tick();
             pbattle_ai::think(game);
             if let Some(id) = report.eliminated
@@ -2179,6 +2366,9 @@ impl State {
     /// diplomasi, saldırı ve nükleer, tarafsızda saldırı, suda donanma.
     fn open_radial(&mut self, px: Vec2) {
         self.radial = None;
+        if self.playback.is_some() {
+            return;
+        }
         let Some(game) = self.game.as_ref() else {
             return;
         };
@@ -2297,6 +2487,7 @@ impl State {
                         if self.tool.is_some() {
                             self.tool = None;
                         } else if let Some(sid) = self.selected_ship
+                            && self.playback.is_none()
                             && let Some(tile) = self.tile_at(px)
                             && let Some(game) = self.game.as_mut()
                             && game
@@ -2304,7 +2495,17 @@ impl State {
                                 .is_some_and(|s| s.owner == game.human && s.is_warship())
                         {
                             match game.move_warship(game.human, sid, tile) {
-                                Ok(()) => self.toast("Devriye noktası taşındı"),
+                                Ok(()) => {
+                                    rec(
+                                        &mut self.replay,
+                                        game.tick,
+                                        Command::MoveWarship {
+                                            ship: sid,
+                                            water: tile,
+                                        },
+                                    );
+                                    self.toast("Devriye noktası taşındı")
+                                }
                                 Err(e) => self.toast(capitalize(&e.to_string())),
                             }
                         } else {
@@ -2351,6 +2552,24 @@ fn capitalize(s: &str) -> String {
     c.next()
         .map(|f| f.to_uppercase().chain(c).collect())
         .unwrap_or_default()
+}
+
+fn data_dir() -> PathBuf {
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("pbattle")
+}
+
+/// Son oynanan oyunun tekrarı.
+fn replay_path() -> PathBuf {
+    data_dir().join("last-replay.ron")
+}
+
+/// Kayıtla birlikte yazılan tekrar: yüklenen oyun kaydı sürdürür.
+fn save_replay_path() -> PathBuf {
+    data_dir().join("save-replay.ron")
 }
 
 fn save_path() -> PathBuf {
@@ -2556,6 +2775,7 @@ fn main() -> anyhow::Result<()> {
         s.apply_settings(&ui);
     }
     hud.set_save_exists(save_path().exists());
+    hud.set_replay_exists(replay_path().exists());
 
     let args: Vec<String> = std::env::args().collect();
     {
@@ -2613,7 +2833,9 @@ fn main() -> anyhow::Result<()> {
 
     on!(on_start, |s, ui| s.start(&ui));
     on!(on_resume_save, |s, ui| s.load(&ui));
-    on!(on_quit, |_s, _ui| {
+    on!(on_watch_replay, |s, ui| s.watch_replay(&ui));
+    on!(on_quit, |s, _ui| {
+        s.write_replay();
         let _ = slint::quit_event_loop();
     });
     on!(on_reroll, |s, ui| {
@@ -2649,8 +2871,8 @@ fn main() -> anyhow::Result<()> {
     });
     on!(on_retreat_ship, |s, _ui| s.retreat_selected_ship());
     on!(on_diplo_act, |s, _ui, code| {
-        if let (Some(t), Some(g)) = (s.diplo_target, s.game.as_mut())
-            && let Some(msg) = diplo::act(g, t, code)
+        if let (Some(t), Some(g), None) = (s.diplo_target, s.game.as_mut(), &s.playback)
+            && let Some(msg) = diplo::act(g, &mut s.replay, t, code)
         {
             s.toast(msg);
         }
@@ -2661,8 +2883,8 @@ fn main() -> anyhow::Result<()> {
     });
     on!(on_diplo_close, |s, _ui| s.diplo_target = None);
     on!(on_answer_request, |s, _ui, yes| {
-        if let Some(g) = s.game.as_mut()
-            && let Some(msg) = diplo::answer(g, yes)
+        if let (Some(g), None) = (s.game.as_mut(), &s.playback)
+            && let Some(msg) = diplo::answer(g, &mut s.replay, yes)
         {
             s.toast(msg);
         }
@@ -2724,12 +2946,27 @@ fn main() -> anyhow::Result<()> {
                 .and_then(|g| g.diplomacy().allies_of(g.human).next());
             s.diplo_target = ally;
         }
-    } else if args.iter().any(|a| a == "--auto") {
+    } else if let Some(path) = args
+        .iter()
+        .position(|a| a == "--replay")
+        .and_then(|i| args.get(i + 1))
+    {
+        let r: Replay = ron::from_str(&std::fs::read_to_string(path)?)?;
         let mut s = state.borrow_mut();
+        s.playback = Some(r.cursor());
+        s.enter(r.start, &ui);
+        hud.set_watching(true);
+    } else if args.iter().any(|a| a == "--auto") {
+        let mut guard = state.borrow_mut();
+        let s = &mut *guard;
         s.start(&ui);
         if let Some(g) = s.game.as_mut() {
+            // Kare seçimi oyunun PRNG'sini ilerletir: tekrar başlangıcı ondan sonra.
             let t = g.random_land_tile();
-            let _ = g.spawn_human(t);
+            s.replay = Some(Replay::new(g.clone()));
+            if g.spawn_human(t).is_ok() {
+                rec(&mut s.replay, g.tick, Command::Spawn { tile: t });
+            }
             let map = g.map.clone();
             s.focus_tile(&map, t);
         }
@@ -2742,6 +2979,7 @@ fn main() -> anyhow::Result<()> {
         move || {
             let Some(ui) = weak.upgrade() else { return };
             let mut s = state.borrow_mut();
+            s.apply_ui_scale(&ui);
             let scale = ui.window().scale_factor();
             let size = ui.window().size();
             let viewport = Vec2::new(size.width as f32, size.height as f32);
@@ -2763,6 +3001,7 @@ fn main() -> anyhow::Result<()> {
     });
 
     ui.run()?;
+    state.borrow().write_replay();
     Ok(())
 }
 
@@ -2840,4 +3079,11 @@ fn trade_meta(game: &Game, s: &Ship) -> String {
         s.hp.max(0.0),
         s.max_hp
     )
+}
+
+/// Oyuncunun başarılı eylemini tekrar kaydına ekler.
+pub(crate) fn rec(replay: &mut Option<Replay>, tick: u64, cmd: Command) {
+    if let Some(r) = replay {
+        r.record(tick, cmd);
+    }
 }

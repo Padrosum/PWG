@@ -1,7 +1,9 @@
 //! Diplomasi ve ekonomi arayüzü: olay bildirimleri, diplomasi kartı, gelen
 //! teklif kartı, gelir dökümü ve kart eylemleri.
 
-use pbattle_core::{DiploEvent, Game, NukeKind, PlayerId, PlayerKind, Stance, opinion_word};
+use pbattle_core::{
+    Command, DiploEvent, Game, NukeKind, PlayerId, PlayerKind, Replay, Stance, opinion_word,
+};
 use slint::{ModelRc, VecModel};
 
 use crate::{DiploLine, EconLine, Hud, clock, color, fmt};
@@ -340,13 +342,26 @@ fn sync_request(hud: &Hud, game: &Game) {
 }
 
 /// Kart düğmesi. Dönüş bildirim metnidir.
-pub fn act(game: &mut Game, target: PlayerId, code: i32) -> Option<String> {
+pub fn act(
+    game: &mut Game,
+    replay: &mut Option<Replay>,
+    target: PlayerId,
+    code: i32,
+) -> Option<String> {
     let me = game.human;
     let who = name(game, target);
+    // Başarılı eylem tekrar kaydına girer.
+    let mut run = |game: &mut Game, cmd: Command| {
+        let r = game.apply(&cmd);
+        if r.is_ok() {
+            crate::rec(replay, game.tick, cmd);
+        }
+        r
+    };
     let result = match code {
         0 => {
             let accepting = game.diplomacy().request(target, me).is_some();
-            game.propose_alliance(me, target).map(|()| {
+            run(game, Command::Propose { to: target }).map(|()| {
                 if accepting || game.allied(me, target) {
                     None // Kuruldu bildirimi olaydan gelir.
                 } else {
@@ -354,10 +369,17 @@ pub fn act(game: &mut Game, target: PlayerId, code: i32) -> Option<String> {
                 }
             })
         }
-        1 => game.betray(me, target).map(|()| None),
+        1 => run(game, Command::Betray { victim: target }).map(|()| None),
         2 => {
             let on = !game.diplomacy().embargoes(me, target);
-            game.set_embargo(me, target, on).map(|()| {
+            run(
+                game,
+                Command::Embargo {
+                    on: target,
+                    active: on,
+                },
+            )
+            .map(|()| {
                 Some(if on {
                     format!("Ambargo kondu: {who}")
                 } else {
@@ -367,13 +389,28 @@ pub fn act(game: &mut Game, target: PlayerId, code: i32) -> Option<String> {
         }
         3 => {
             let gold = game.human().gold * GIFT_SHARE;
-            game.donate(me, target, gold, 0.0)
-                .map(|()| Some(format!("{} altın gönderildi: {who}", fmt(gold))))
+            run(
+                game,
+                Command::Donate {
+                    to: target,
+                    gold,
+                    troops: 0.0,
+                },
+            )
+            .map(|()| Some(format!("{} altın gönderildi: {who}", fmt(gold))))
         }
         4 => {
             let troops = game.human().troops * GIFT_SHARE;
             let before = game.human().troops;
-            game.donate(me, target, 0.0, troops).map(|()| {
+            run(
+                game,
+                Command::Donate {
+                    to: target,
+                    gold: 0.0,
+                    troops,
+                },
+            )
+            .map(|()| {
                 let sent = before - game.human().troops;
                 Some(format!("{} asker gönderildi: {who}", fmt(sent)))
             })
@@ -387,12 +424,24 @@ pub fn act(game: &mut Game, target: PlayerId, code: i32) -> Option<String> {
 }
 
 /// Gelen ilk teklife cevap.
-pub fn answer(game: &mut Game, accept: bool) -> Option<String> {
+pub fn answer(game: &mut Game, replay: &mut Option<Replay>, accept: bool) -> Option<String> {
     let me = game.human;
     let mut reqs: Vec<_> = game.diplomacy().requests_to(me).copied().collect();
     reqs.sort_by_key(|r| r.until);
     let r = reqs.first()?;
-    match game.answer_alliance(me, r.from, accept) {
+    let r = *r;
+    let res = game.answer_alliance(me, r.from, accept);
+    if res.is_ok() {
+        crate::rec(
+            replay,
+            game.tick,
+            Command::Answer {
+                from: r.from,
+                accept,
+            },
+        );
+    }
+    match res {
         Ok(()) if !accept => Some(format!("Teklif reddedildi: {}", name(game, r.from))),
         Ok(()) => None,
         Err(e) => Some(crate::capitalize(&e.to_string())),

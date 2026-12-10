@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use pbattle_core::Rules;
 use pbattle_render::RenderOptions;
 
+pub const UI_SCALES: [f32; 5] = [0.85, 1.0, 1.15, 1.3, 1.5];
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -25,6 +27,10 @@ pub struct Settings {
     pub fullscreen: bool,
     /// Hareket: 0 kapalı, 1 sade, 2 tam.
     pub motion: u8,
+    /// Ülke renkleri renk körü paletinden (Okabe-Ito, Tol).
+    pub colorblind: bool,
+    /// Arayüz ölçeği: 0 %85, 1 %100, 2 %115, 3 %130, 4 %150.
+    pub ui_scale: u8,
     // Oyun
     /// 0 kapalı, 1: 1 dk, 2: 3 dk, 3: 5 dk.
     pub autosave: u8,
@@ -69,6 +75,8 @@ impl Default for Settings {
             show_sites: true,
             fullscreen: false,
             motion: r.motion,
+            colorblind: false,
+            ui_scale: 1,
             autosave: 0,
             start_ratio: 0.3,
             river_density: 2,
@@ -123,6 +131,11 @@ impl Settings {
         }
     }
 
+    /// Sistem ölçeğinin üstüne çarpılan arayüz katsayısı.
+    pub fn ui_scale_factor(&self) -> f32 {
+        UI_SCALES[(self.ui_scale as usize).min(UI_SCALES.len() - 1)]
+    }
+
     pub fn river_amount(&self) -> f32 {
         [0.0, 0.5, 1.0, 1.8][self.river_density.min(3) as usize]
     }
@@ -175,5 +188,11 @@ mod tests {
         );
         assert_eq!(rules.teams, 0);
         assert!(rules.diplomacy && rules.coalition_win);
+        assert_eq!(Settings::default().ui_scale_factor(), 1.0);
+        let big = Settings {
+            ui_scale: 99,
+            ..Settings::default()
+        };
+        assert_eq!(big.ui_scale_factor(), 1.5);
     }
 }

@@ -329,6 +329,16 @@ kare uzakta doğar; insan tıklamazsa süre sonunda rastgele boş karaya
 yerleştirilir. Doğan her oyuncu 10 saniye dokunulmazdır (OpenFront 5 saniye;
 tek oyunculuda ilk temas için uzatıldı).
 
+## Tekrar (replay)
+
+Simülasyon ve yapay zekâ yalnız oyunun tohumlanmış PRNG'sini kullanır, bu
+yüzden tekrar oyunun tamamını değil yalnız iki şeyi saklar: oyunun başlangıç
+durumu (`Game`, harita dahil) ve insan oyuncunun başarılı komutları
+(`Command`, verildiği tick'le). Oynatırken her `tick()` çağrısından önce o
+tick'in komutları uygulanır, ardından yapay zekâ kendi kararlarını aynen
+yeniden verir. Kayıttaki bir komut oynatmada başarısız olursa tekrar ayrışmış
+demektir; arayüz bunu bildirir. Renk paleti görünüştür, tekrara girmez.
+
 ## Bilinçli farklar
 
 - Asker üretimi tick başına uygulanır (OpenFront'ta oyuncu yürütücüsünde).

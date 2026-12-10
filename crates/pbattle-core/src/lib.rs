@@ -12,6 +12,7 @@ mod game;
 mod naval;
 mod nuclear;
 mod player;
+mod replay;
 mod rng;
 mod site;
 mod unit;
@@ -26,6 +27,7 @@ pub use game::{ActionError, Game, GamePhase, GameStats, PlanEstimate, TickReport
 pub use naval::{Shell, Ship, ShipKind};
 pub use nuclear::{Nuke, NukeKind};
 pub use player::{Player, PlayerKind};
+pub use replay::{Command, Replay, ReplayCursor};
 pub use rng::Pcg32;
 pub use site::{Site, SiteKind};
 pub use unit::{Buildable, Unit, UnitKind, warship_gold_cost};

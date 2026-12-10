@@ -86,14 +86,15 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
 
 ## Durum
 
-Son sürüm **v0.5.0** ([sürüm notları](docs/surum-notlari/v0.5.0.md)).
+Son sürüm **v0.7.0** ([sürüm notları](docs/surum-notlari/v0.7.0.md)).
 
 **v0.3** (arazi ve cephe) tamamlandı: sıradağlar, yükseklik avantajı,
 stratejik noktalar ve hedefli saldırı. **v0.2** ile gelenler: kara savaşı, genişleme, şehirler, savunma noktaları,
 limanlar, amfibi taşıma gemileri, devriye gezen savaş gemileri, yapay zekâ,
 zafer/elenme, kayıt ve Slint arayüzü çalışır. **v0.5** (diplomasi, ekonomi,
 takımlar, ortak zafer) ve **v0.4** (stratejik silahlar) tamamlandı. **v0.6**
-ile harita arşivi ve AppImage geldi. Sonrası [yol haritasında](ROADMAP.md).
+ile harita arşivi ve AppImage, **v0.7** ile ses efektleri, renk körü paleti,
+arayüz ölçeği ve tekrar (replay) geldi. Sonrası [yol haritasında](ROADMAP.md).
 
 ## Derleme
 
@@ -140,7 +141,12 @@ pbattle                        # Ana menüyle başlat
 pbattle --map /yol/maps/world  # OpenFront harita paketiyle başlat
 pbattle --load kayit.ron       # Belirli bir kayıt dosyasını doğrudan aç
 pbattle --auto                 # Hızlı başlangıç (otomatik doğma)
+pbattle --replay tekrar.ron    # Bir tekrar dosyasını izle
 ```
+
+Her oyunun tekrarı `$XDG_DATA_HOME/pbattle/last-replay.ron` dosyasına yazılır
+(ana menüye dönünce ya da çıkınca); menüdeki "Son oyunu izle" onu oynatır.
+Kayıt alınırken tekrar da yanına yazılır, yüklenen oyun kaydı sürdürür.
 
 ## Oynanış
 

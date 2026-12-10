@@ -123,6 +123,15 @@ pub const PLAYER_COLORS: [u32; 24] = [
     0x63C174, 0xFFC53D, 0xBAA1F5, 0x29C7DB, 0xF76A9A, 0x1F7A6D,
 ];
 
+/// Renk körü paleti: önce Okabe-Ito'nun yedi rengi (kırmızı-yeşil körlüğünde
+/// birbirinden ayrılır), sonra Paul Tol'un "muted" ve "light" dizileri. İlk
+/// oyuncular en ayırt edici renkleri alır; gri ve siyah yine yok.
+pub const COLORBLIND_COLORS: [u32; 24] = [
+    0xE69F00, 0x56B4E9, 0x009E73, 0xF0E442, 0x0072B2, 0xD55E00, 0xCC79A7, 0x332288, 0x88CCEE,
+    0x44AA99, 0x117733, 0x999933, 0xDDCC77, 0xCC6677, 0x882255, 0xAA4499, 0xEE8866, 0xBBCC33,
+    0x77AADD, 0x99DDFF, 0x44BB99, 0xFFAABB, 0xEEDD88, 0xAAAA00,
+];
+
 const NATION_NAMES: [&str; 24] = [
     "Aydınlık",
     "Kartal",
@@ -270,6 +279,19 @@ impl Game {
         self.shores.push(HashSet::new());
         self.diplo.resize(self.players.len());
         id
+    }
+
+    /// Oyuncu renklerini olağan ya da renk körü paletinden yeniden verir.
+    /// Renk yalnız görünüştür; kurallara ve determinizme dokunmaz.
+    pub fn recolor(&mut self, colorblind: bool) {
+        let table = if colorblind {
+            &COLORBLIND_COLORS
+        } else {
+            &PLAYER_COLORS
+        };
+        for p in &mut self.players {
+            p.color = table[p.id as usize % table.len()];
+        }
     }
 
     pub(crate) fn players_mut(&mut self) -> &mut [Player] {

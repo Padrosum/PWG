@@ -18,6 +18,9 @@ Harita bilgidir, arayüz onun önüne geçmez.
 | Eş yükselti çizgileri yalnız yakınlaşınca (≥ 3 px/kare) | Uzaktan gürültü olur; yakında cephe kararı için gerekir. |
 | Zirve: açık kaya üstüne yamaç taraması | Koyu dolgu göl ya da delik gibi okunuyordu. |
 | Oyuncu paletinde gri yok | Gri ülke dağ kuşağıyla karışıyordu. |
+| Renk körü paleti: Okabe-Ito'nun yedi rengi, sonra Tol "muted" ve "light"; ayarlardan | Kırmızı-yeşil körlüğünde ilk oyuncular birbirinden ayrılır; yine gri ve siyah yok. |
+| Arayüz ölçeği sistem ölçeğinin üstüne çarpılır (%85-%150) | Harita fiziksel pikselde çizilir; yalnız paneller ve yazı büyür. |
+| Tekrar izlenirken komuta paneli gizli, üst çubukta "Tekrar izleniyor" | Basılamayan düğme göstermemek; durum tek yerde söylenir. |
 | Paneller düz, opak `#12161a`, 1 px kıl çizgi; gölge, gradyan, ışıma yok | Fiş kâğıdı düzdür; hiyerarşi çizgi ve aralıkla kurulur. |
 | Tek sinyal rengi: kırmızı turuncu `#e8572a` | Seçili durum, birincil eylem, hedef nişangâhı. Ekranın %5'inden azında. |
 | Etiketler cümle düzeninde, harf aralıksız, gövde yazısıyla 12 px | Aralıklı büyük harf etiket makine işinin en tanıdık izi. |
