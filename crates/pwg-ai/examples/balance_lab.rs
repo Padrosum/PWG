@@ -91,10 +91,11 @@ fn main() {
     for _ in 0..threads {
         let (tx, jobs) = (tx.clone(), jobs.clone());
         std::thread::spawn(move || {
-            while let Some((d, seed)) = {
-                let j = jobs.lock().unwrap().pop();
-                j
-            } {
+            // Kilit bu satırın sonunda bırakılır; oyun kilitsiz oynanır.
+            loop {
+                let Some((d, seed)) = jobs.lock().unwrap().pop() else {
+                    break;
+                };
                 tx.send((d, seed, play(seed, diffs[d].1, cap))).unwrap();
             }
         });
