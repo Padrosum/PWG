@@ -27,8 +27,8 @@ impl Difficulty {
         match self {
             Self::Easy => 0.5,
             Self::Normal => 0.75,
-            Self::Hard => 1.0,
-            Self::Brutal => 1.25,
+            Self::Hard => 0.9,
+            Self::Brutal => 1.0,
         }
     }
 

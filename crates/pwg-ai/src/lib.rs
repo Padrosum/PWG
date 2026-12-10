@@ -142,6 +142,25 @@ pub fn think(game: &mut Game) {
     }
 }
 
+/// Tek bir oyuncuyu türünden bağımsız, verilen profille düşündürür. Denge
+/// ölçümünde insan oyuncunun yerine "referans oyuncu" koymak için: oyuncu
+/// insan kalır (çekirdekteki insan çarpanları değişmez), kararları ulus gibi
+/// verir. `think` ile aynı ritmi kullanır.
+pub fn think_for(game: &mut Game, id: PlayerId, prof: &Profile) {
+    if game.phase != GamePhase::Playing || !game.player(id).is_some_and(|p| p.alive && p.spawned) {
+        return;
+    }
+    if (game.tick + id as u64).is_multiple_of(prof.period) {
+        think_player(game, id, PlayerKind::Nation, prof);
+    }
+    if (game.tick + id as u64 * 3).is_multiple_of(30) {
+        diplomacy::think(game, id, prof);
+    }
+    if (game.tick + id as u64 * 7).is_multiple_of(50) {
+        nuclear::think(game, id, prof);
+    }
+}
+
 fn think_player(game: &mut Game, id: PlayerId, kind: PlayerKind, prof: &Profile) {
     let Some(p) = game.player(id) else { return };
     let troops = p.troops;

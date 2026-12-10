@@ -72,11 +72,11 @@ Amazon Nehri 5536 × 276).
 
 ## v1.0
 
-- [ ] Denge geçişi ve performans bütçesi (2M karede 60 FPS)
+- [x] Denge geçişi ve performans bütçesi (2M karede 60 FPS)
   - [x] Simülasyon ölçümü (`cargo run --release -p pwg-ai --example perf`): 2048 × 1024, 23 ulus, 8 kabile, 5 dk. Ortalama 0,44 ms/tick, p99 2,1 ms, en kötü 4,8 ms (önce 1,35 / 25,9 / 51,6 ms)
   - [x] Deniz yolu: kaba ızgara önceden hesaplanır ve kıstakları tanır; aynı sudaki rotalar artık bulunur (2000 rastgele rotada 269 kayıp düzeldi)
   - [x] Yapı yeri seçiminde kısmi karıştırma; deniz bilgisi oyun kurulurken hazırlanır
-  - [ ] Çizim tarafı: büyük haritada kare süresi ölçümü
-  - [ ] Denge geçişi
+  - [x] Çizim tarafı (`cargo run --release -p pwg-render --example frame_bench`): 2048 × 1024, 1920 × 1080 hedef, tümleşik AMD Renoir. Kare (çizim + sahiplik/değişim yüklemesi) ortalama 2,3 ms, en kötü 3,3 ms; küçük harita 0,3 ms, etiket taraması 2,9 ms. En kötü tick ile aynı kareye düşse de ~11 ms, 60 FPS bütçesinin (16,7 ms) içinde
+  - [x] Denge geçişi (`cargo run --release -p pwg-ai --example balance_lab -- 32`): insanın yerine Normal profilli referans oyuncu, orta harita, 8 ulus, 3 kabile, 32 tohum. Referansın kazanma oranı Kolay/Normal/Zor/Acımasız 100/69/22/3'ten 100/72/38/16'ya; basamaklar artık eşit (~30 puan). Değişen: ulus ordu çarpanı Zor ×1 → ×0,9, Acımasız ×1,25 → ×1. Oyunlar 7-10 dakikada biter, kabile hiç kazanmaz
 - [ ] Erişilebilirlik ve yerelleştirme altyapısı
 - [ ] Paketlenmiş sürüm, imzalı etiketler

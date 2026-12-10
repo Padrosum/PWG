@@ -168,7 +168,7 @@ ve eski kayıtlar varsayılanlarla açılır.
   | Gönderilen pay | %20 | %25 | %28 | %32 |
   | Noktalara yönelir, savunma kurar | hayır | evet | evet | evet |
   | İnsan oyuncuya ağırlık | ×1,25 (kaçınır) | ×1 | ×0,9 | ×0,75 (kollar) |
-  | Ordu sınırı, başlangıç, büyüme | ×0,5, 12.500, ×0,9 | ×0,75, 18.750, ×0,95 | ×1, 25.000, ×1 | ×1,25, 31.250, ×1,06 |
+  | Ordu sınırı, başlangıç, büyüme | ×0,5, 12.500, ×0,9 | ×0,75, 18.750, ×0,95 | ×0,9, 25.000, ×1 | ×1, 31.250, ×1,06 |
 
   Ölçüm (512×320, 3 tohum, 2,5 dk, insan hiç oynamıyor): en büyük ulus kolay
   45 bin, normal 59 bin, zor 67 bin, acımasız 80 bin kare; boş duran insan

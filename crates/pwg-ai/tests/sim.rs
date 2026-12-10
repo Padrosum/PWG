@@ -161,40 +161,45 @@ fn harder_difficulty_plays_harder() {
 #[test]
 fn nations_ally_and_trade() {
     use pwg_core::{Difficulty, DiploEvent};
-    // Zor: ihanet de görülebilsin. Yapı yeri seçimi değişince (kısmi karıştırma)
-    // oyunlar ayrıştı: 20-29 tohumlarında ticaret toplamı 97'den 148'e çıktı
-    // ama 23 tek başına 1'e düştü (`examples/trade_seeds`). 25 en zengini.
-    let map = Map::generate(25, 512, 320, 0.42).unwrap();
-    let rules = Rules {
-        difficulty: Difficulty::Hard,
-        ..Rules::default()
-    };
-    let mut g = Game::new(map, "Oyuncu".into(), 8, 3, rules, 25);
-    let t = g.random_land_tile();
-    g.spawn_human(t).unwrap();
+    // Zor: ihanet de görülebilsin. Tek tohum kırılgan: kural ya da denge
+    // değişince oyunlar ayrışır ve tek oyunun ticareti 0 ile 25 arasında
+    // oynar (`examples/trade_seeds`). Bu yüzden beş tohumun toplamına bakılır.
     let (mut formed, mut trades) = (0, 0);
-    for _ in 0..3000 {
-        g.tick();
-        pwg_ai::think(&mut g);
-        for e in g.take_events() {
-            match e {
-                DiploEvent::Formed { .. } => formed += 1,
-                DiploEvent::TradeArrived { .. } => trades += 1,
-                _ => {}
+    for seed in 20..25u64 {
+        let map = Map::generate(seed, 512, 320, 0.42).unwrap();
+        let rules = Rules {
+            difficulty: Difficulty::Hard,
+            ..Rules::default()
+        };
+        let mut g = Game::new(map, "Oyuncu".into(), 8, 3, rules, seed);
+        let t = g.random_land_tile();
+        g.spawn_human(t).unwrap();
+        for _ in 0..3000 {
+            g.tick();
+            pwg_ai::think(&mut g);
+            for e in g.take_events() {
+                match e {
+                    DiploEvent::Formed { .. } => formed += 1,
+                    DiploEvent::TradeArrived { .. } => trades += 1,
+                    _ => {}
+                }
             }
-        }
-        // Müttefikler birbirine asla saldırmaz.
-        for a in g.attacks() {
-            if let Some(t) = a.target {
-                assert!(!g.allied(a.attacker, t), "müttefike saldırı");
+            // Müttefikler birbirine asla saldırmaz.
+            for a in g.attacks() {
+                if let Some(t) = a.target {
+                    assert!(!g.allied(a.attacker, t), "müttefike saldırı");
+                }
             }
-        }
-        if g.phase == GamePhase::Over {
-            break;
+            if g.phase == GamePhase::Over {
+                break;
+            }
         }
     }
-    assert!(formed >= 1, "hiç ittifak kurulmadı");
-    assert!(trades >= 5, "yalnızca {trades} ticaret seferi vardı");
+    assert!(formed >= 5, "beş oyunda yalnız {formed} ittifak kuruldu");
+    assert!(
+        trades >= 20,
+        "beş oyunda yalnız {trades} ticaret seferi vardı"
+    );
 }
 
 #[test]
