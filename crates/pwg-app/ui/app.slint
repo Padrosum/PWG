@@ -2763,7 +2763,12 @@ component MenuScreen inherits Rectangle {
                 HorizontalLayout {
                     spacing: 12px;
                     alignment: start;
-                    Crest { tint: Theme.accent; size: root.tight ? 34px : 44px; y: (parent.height - self.height) / 2; }
+                    Image {
+                        source: @image-url("pwg.svg");
+                        width: root.tight ? 56px : 72px;
+                        height: self.width;
+                        y: (parent.height - self.height) / 2;
+                    }
                     VerticalLayout {
                         alignment: center;
                         spacing: -4px;
@@ -3424,6 +3429,7 @@ component LibraryCard inherits Frame {
 
 export component AppWindow inherits Window {
     title: "PWG";
+    icon: @image-url("pwg.svg");
     preferred-width: 1360px;
     preferred-height: 820px;
     min-width: 1024px;

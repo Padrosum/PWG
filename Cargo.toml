@@ -15,7 +15,7 @@ edition = "2024"
 rust-version = "1.92"
 license = "AGPL-3.0-or-later"
 authors = ["Padrosum"]
-repository = "https://git.sr.ht/~padros/pbattle"
+repository = "https://github.com/Padrosum/PWG"
 
 [workspace.dependencies]
 anyhow = "1"

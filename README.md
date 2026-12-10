@@ -1,5 +1,7 @@
 # PWG: Padros' War Game
 
+![PWG: Padros' War Game](assets/logo.png)
+
 **Yerel, çevrimdışı bölge savaşı.** Eski adı Pbattle. [OpenFront.io](https://github.com/openfrontio/OpenFrontIO)
 kurallarının Rust ve wgpu ile yazılmış, hesap ya da sunucu istemeyen bir
 yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönetir.
