@@ -371,6 +371,8 @@ impl State {
         ui.global::<Hud>().set_watching(false);
         let mut game = game;
         game.recolor(self.settings.colorblind);
+        // Kayıttan yüklenen haritada deniz bilgisi henüz kurulmadı.
+        let _ = game.map.sea_nav();
         self.game = Some(game);
         self.map_dirty = true;
         self.paused = false;
@@ -2834,6 +2836,11 @@ fn main() -> anyhow::Result<()> {
     on!(on_start, |s, ui| s.start(&ui));
     on!(on_resume_save, |s, ui| s.load(&ui));
     on!(on_watch_replay, |s, ui| s.watch_replay(&ui));
+    on!(on_open_support, |s, _ui| {
+        if let Err(e) = open_url(SUPPORT_URL) {
+            s.toast(format!("Tarayıcı açılamadı ({e}): {SUPPORT_URL}"));
+        }
+    });
     on!(on_quit, |s, _ui| {
         s.write_replay();
         let _ = slint::quit_event_loop();
@@ -3079,6 +3086,23 @@ fn trade_meta(game: &Game, s: &Ship) -> String {
         s.hp.max(0.0),
         s.max_hp
     )
+}
+
+/// Geliştiriciyi destekleme sayfası.
+const SUPPORT_URL: &str = "https://buymeacoffee.com/padrosum";
+
+/// Bağlantıyı masaüstünün varsayılan tarayıcısında açar.
+fn open_url(url: &str) -> std::io::Result<()> {
+    std::process::Command::new("xdg-open")
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|mut child| {
+            // Açıcı hemen çıkar; zombi kalmasın diye arkada beklenir.
+            std::thread::spawn(move || child.wait());
+        })
 }
 
 /// Oyuncunun başarılı eylemini tekrar kaydına ekler.

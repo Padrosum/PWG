@@ -373,6 +373,8 @@ export global Act {
     callback start();
     callback resume-save();
     callback watch-replay();
+    // Destek sayfasını (Buy Me a Coffee) tarayıcıda açar.
+    callback open-support();
     callback quit();
     callback reroll();
     callback preview-changed();
@@ -2853,6 +2855,22 @@ component MenuScreen inherits Rectangle {
                 Key { text: "↑"; }
                 Key { text: "↓"; }
                 Label { text: "ya da fareyle seç; seçicilerde tekerlek ve oklar"; font-size: 11px; }
+            }
+            // Destek bağlantısı: düğme değil, tıklanır bir satır.
+            HorizontalLayout {
+                alignment: center;
+                spacing: 5px;
+                Label { text: "Support Me:"; font-size: 11px; }
+                support := TouchArea {
+                    mouse-cursor: pointer;
+                    width: support-text.preferred-width;
+                    clicked => { Act.open-support(); }
+                    support-text := Label {
+                        text: "buymeacoffee.com/padrosum";
+                        font-size: 11px;
+                        color: support.has-hover ? Theme.brass-text : Theme.brass;
+                    }
+                }
             }
         }
     }

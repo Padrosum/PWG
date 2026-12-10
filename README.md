@@ -237,6 +237,12 @@ Diplomasi ve ekonomi ölçümü (olay sayıları, gelir kalemleri):
 `cargo run --release -p pbattle-ai --example diplo_lab -- <tohum> <dakika> <zorluk 0-3> [takım 0-4] [genişlik]`
 (nükleer fırlatma, önleme ve isabetleri de sayar).
 
+## Support
+
+**Support Me:** [buymeacoffee.com/padrosum](https://buymeacoffee.com/padrosum)
+
+Oyunun ana menüsünde de aynı bağlantı var; tıklayınca tarayıcıda açılır.
+
 ## Lisans ve atıf
 
 Kaynak **AGPL-3.0-or-later**. Kurallar ve oynanış
