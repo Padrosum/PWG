@@ -37,7 +37,30 @@ CC BY-SA 4.0'tır.
 - Geçilmez kareler sahiplenilemez; saldırı ve nükleer yörünge geçirmez.
 - Harita dünya koordinatlarında 1 kare = 1 birimdir; ölçek yoktur.
 
-## Yol haritası
+## Harita arşivi (menü, `H`)
 
-v0.5'te menüden harita klasörü seçimi, gerçek dünya paketlerinin indirilip
-`$XDG_DATA_HOME/pbattle/maps` altında saklanması planlanır.
+Arşiv penceresinin iki sekmesi var:
+
+- **Arşivim:** `$XDG_DATA_HOME/pbattle/maps/<kimlik>/` altındaki paketler
+  (`manifest.json`, `map.bin`, varsa `map16x.bin`). **Klasörden ekle**
+  masaüstü klasör seçicisini (XDG portalı) açar; klasör önce okunabilirliği
+  denetlenip arşive kopyalanır. Kimlik klasör adından türer (`Büyük Şehir`
+  → `buyuk-sehir`), çakışırsa `-2`, `-3` eklenir.
+- **OpenFront:** depo içerik listesinden (GitHub API) haritalar. Liste
+  `$XDG_CACHE_HOME/pbattle/openfront/katalog.json` dosyasında yedi gün tutulur;
+  çevrimdışıyken eski liste kullanılır. Yalnız görünen sayfanın `manifest.json`
+  ve `map16x.bin` dosyaları önbelleğe iner. Tıklanan harita arşive iner ve
+  okunabildiği denetlenmeden arşive girmez (yarım indirme kalmaz).
+
+Küçük resimler `pbattle_map::thumbnail` ile oyundaki kuşak renkleri ve kaba
+kabartma gölgesiyle çizilir; OpenFront'un kendi `thumbnail.webp` dosyası
+kullanılmaz. Seçilen harita menüde büyük önizlemede açılır, altındaki satır
+adı, boyu, kaynağı ve lisansı gösterir.
+
+Ağ işleri `curl` ile ayrı iş parçacığında yapılır; oyun döngüsü beklemez.
+Kenarı 4096'yı aşan haritalar (ör. `amazonriver`, 5536 × 276) katalogda
+görünür ama indirilmez.
+
+OpenFront bazı haritalarda oynanmayan karayı yükseklik 31 (geçilmez) ile
+işaretler; Benelux'ta karanın yaklaşık yarısı böyledir. Bu alanlar oyunda ve
+küçük resimde açık taş rengiyle görünür.

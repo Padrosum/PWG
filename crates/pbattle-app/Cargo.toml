@@ -18,7 +18,10 @@ anyhow.workspace = true
 glam.workspace = true
 ron.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 slint.workspace = true
+# Klasör seçici (XDG masaüstü portalı).
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
 
 [dev-dependencies]
 # Pencere açmadan arayüz görüntüsü almak için (examples/ui_snapshot.rs).

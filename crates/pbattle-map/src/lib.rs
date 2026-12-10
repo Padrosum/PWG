@@ -9,7 +9,9 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 mod naval;
+mod thumb;
 pub use naval::{MIN_NAVIGABLE_WATER, SeaNav};
+pub use thumb::thumbnail;
 
 pub const LAND_BIT: u8 = 0x80;
 pub const SHORE_BIT: u8 = 0x40;
@@ -812,19 +814,67 @@ impl Map {
     ///
     /// Yalnızca arazi verisi alınır; oyun kodu ve varlıklar kopyalanmaz.
     pub fn openfront(dir: &Path) -> Result<Self, MapError> {
-        let manifest: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(dir.join("manifest.json"))?)?;
-        let m = manifest.get("map").ok_or(MapError::NoSize)?;
-        let width = m
-            .get("width")
-            .and_then(|v| v.as_u64())
-            .ok_or(MapError::NoSize)? as u32;
-        let height = m
-            .get("height")
-            .and_then(|v| v.as_u64())
-            .ok_or(MapError::NoSize)? as u32;
+        let info = MapInfo::read(dir)?;
         let data = std::fs::read(dir.join("map.bin"))?;
-        Self::from_terrain(width, height, data)
+        Self::from_terrain(info.width, info.height, data)
+    }
+}
+
+/// OpenFront `manifest.json` dosyasından okunan özet.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MapInfo {
+    /// Görünen ad (`name`); yoksa boş.
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    /// `map16x` küçük sürümünün boyu; yoksa `None`.
+    pub small: Option<(u32, u32)>,
+    /// Paketteki ulus başlangıç noktası sayısı.
+    pub nations: u32,
+    /// `featured` kategorisinde mi (katalogda öne alınır).
+    pub featured: bool,
+}
+
+impl MapInfo {
+    /// Pbattle bu boyu açabilir mi (kenar en çok [`MAX_SIDE`]).
+    pub fn supported(&self) -> bool {
+        self.width <= MAX_SIDE && self.height <= MAX_SIDE
+    }
+
+    pub fn read(dir: &Path) -> Result<Self, MapError> {
+        Self::parse(&std::fs::read(dir.join("manifest.json"))?)
+    }
+
+    pub fn parse(bytes: &[u8]) -> Result<Self, MapError> {
+        let v: serde_json::Value = serde_json::from_slice(bytes)?;
+        let size = |key: &str| {
+            let m = v.get(key)?;
+            let w = m.get("width")?.as_u64()?;
+            let h = m.get("height")?.as_u64()?;
+            Some((w as u32, h as u32))
+        };
+        let (width, height) = size("map").ok_or(MapError::NoSize)?;
+        if width == 0 || height == 0 {
+            return Err(MapError::Size(width, height));
+        }
+        Ok(Self {
+            name: v
+                .get("name")
+                .and_then(|n| n.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            width,
+            height,
+            small: size("map16x"),
+            nations: v
+                .get("nations")
+                .and_then(|n| n.as_array())
+                .map_or(0, |a| a.len() as u32),
+            featured: v
+                .get("categories")
+                .and_then(|c| c.as_array())
+                .is_some_and(|a| a.iter().any(|c| c.as_str() == Some("featured"))),
+        })
     }
 }
 
@@ -927,6 +977,24 @@ impl Noise {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_openfront_manifest() {
+        let json = br#"{"categories":["featured","world"],"name":"World",
+            "map":{"width":2064,"height":1032},"map16x":{"width":516,"height":258},
+            "nations":[{"name":"A"},{"name":"B"}]}"#;
+        let info = MapInfo::parse(json).unwrap();
+        assert_eq!(info.name, "World");
+        assert_eq!((info.width, info.height), (2064, 1032));
+        assert_eq!(info.small, Some((516, 258)));
+        assert_eq!(info.nations, 2);
+        assert!(info.featured);
+        assert!(info.supported());
+        let wide = MapInfo::parse(br#"{"map":{"width":5536,"height":276}}"#).unwrap();
+        assert!(!wide.supported());
+        assert!(MapInfo::parse(br#"{"map":{"width":0,"height":10}}"#).is_err());
+        assert!(MapInfo::parse(br#"{"name":"x"}"#).is_err());
+    }
 
     #[test]
     fn generates_land_and_water() {

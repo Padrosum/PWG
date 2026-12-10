@@ -19,6 +19,7 @@ use slint::{Color, ComponentHandle, Image, ModelRc, SharedString, VecModel};
 slint::include_modules!();
 
 mod diplo;
+mod maps;
 mod settings;
 use settings::Settings;
 
@@ -71,6 +72,20 @@ impl Tool {
         })
     }
 }
+
+/// Sağ tık komuta halkası. Komut kodları arayüzdeki `Cmd` ile aynı: 1-10
+/// araçlar (`Tool::code`), 100 diplomasi, 101 seçili planla saldırı.
+struct Radial {
+    /// Açıldığı nokta, fiziksel piksel.
+    px: Vec2,
+    owner: Option<PlayerId>,
+    codes: Vec<i32>,
+    title: String,
+    color: Color,
+}
+
+const RADIAL_DIPLO: i32 = 100;
+const RADIAL_ATTACK: i32 = 101;
 
 /// Ekranda genişleyen patlama halkası.
 struct Blast {
@@ -138,6 +153,8 @@ struct State {
     rings: Vec<(u32, Instant, Color)>,
     /// Diplomasi kartı açık olan ulus.
     diplo_target: Option<PlayerId>,
+    /// Sağ tık komuta halkası: açıldığı yer ve komutları.
+    radial: Option<Radial>,
     /// Ülkeye odaklanma, pencere boyu belli olunca (ilk çizimde) yapılır;
     /// `--load` ile açılışta pencere henüz ölçülmemiştir.
     focus_pending: bool,
@@ -149,6 +166,13 @@ struct State {
     /// İmlecin durduğu kare, plan ve boy; değişince prova yenilenir.
     hover_key: Option<(u32, Plan, u8)>,
     hover_since: Instant,
+    /// Harita arşivi ve OpenFront kataloğu.
+    lib: maps::Library,
+    lib_page: usize,
+    /// Menüde seçili arşiv haritasının kimliği ve görünen adı.
+    custom_id: Option<(String, String)>,
+    /// Küçük resimlerin arayüz görüntüleri, kimliğe göre.
+    thumbs: std::collections::HashMap<String, Image>,
 }
 
 /// Plan provasının sonucu ve ne zaman hesaplandığı.
@@ -201,12 +225,17 @@ impl State {
             site_owners: Vec::new(),
             rings: Vec::new(),
             diplo_target: None,
+            radial: None,
             focus_pending: false,
             plan: Plan::Spread,
             zone_size: 1,
             plan_preview: None,
             hover_key: None,
             hover_since: Instant::now(),
+            lib: maps::Library::new(),
+            lib_page: 0,
+            custom_id: None,
+            thumbs: std::collections::HashMap::new(),
         }
     }
 
@@ -289,6 +318,7 @@ impl State {
         self.tool = None;
         self.selected_ship = None;
         self.diplo_target = None;
+        self.radial = None;
         self.acc = Duration::ZERO;
         self.labels.clear();
         self.labels_at = Instant::now() - Duration::from_secs(1);
@@ -302,6 +332,276 @@ impl State {
         hud.set_pause_menu(false);
         hud.set_help(false);
         hud.set_screen(1);
+    }
+
+    /// Harita arşivi penceresini açar; arşiv diskten yeniden taranır.
+    fn lib_show(&mut self, ui: &AppWindow) {
+        let hud = ui.global::<Hud>();
+        if hud.get_screen() != 0 {
+            return;
+        }
+        self.lib.rescan();
+        if self.lib.local.is_empty() {
+            hud.set_lib_tab(1);
+        }
+        self.lib_page = 0;
+        hud.set_lib_sel(0);
+        hud.set_lib_open(true);
+        self.lib_refresh(ui);
+    }
+
+    fn thumb_image(&mut self, key: &str, thumb: Option<&maps::Thumb>) -> Option<Image> {
+        if let Some(img) = self.thumbs.get(key) {
+            return Some(img.clone());
+        }
+        let t = thumb?;
+        let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&t.px, t.w, t.h);
+        let img = Image::from_rgba8(buf);
+        self.thumbs.insert(key.to_string(), img.clone());
+        Some(img)
+    }
+
+    /// Sekme, arama ve sayfaya göre kutucukları yeniler.
+    fn lib_refresh(&mut self, ui: &AppWindow) {
+        const PER_PAGE: usize = 12;
+        let hud = ui.global::<Hud>();
+        let tab = hud.get_lib_tab();
+        let query = hud.get_lib_query().trim().to_lowercase();
+        let hit = |id: &str, name: &str| {
+            query.is_empty() || id.contains(&query) || name.to_lowercase().contains(&query)
+        };
+        let current = self.custom_id.as_ref().map(|(id, _)| id.clone());
+        let mut entries: Vec<MapEntry> = Vec::new();
+        let status = if tab == 0 {
+            let local = self.lib.local.clone();
+            let found: Vec<&maps::LocalMap> =
+                local.iter().filter(|m| hit(&m.id, &m.name())).collect();
+            let pages = found.len().div_ceil(PER_PAGE).max(1);
+            self.lib_page = self.lib_page.min(pages - 1);
+            for m in found.iter().skip(self.lib_page * PER_PAGE).take(PER_PAGE) {
+                let thumb = self.thumb_image(&format!("yerel/{}", m.id), m.thumb.as_ref());
+                entries.push(MapEntry {
+                    id: m.id.clone().into(),
+                    name: m.name().into(),
+                    detail: map_detail(&m.info).into(),
+                    has_thumb: thumb.is_some(),
+                    thumb: thumb.unwrap_or_default(),
+                    state: if m.thumb.is_some() { 2 } else { 3 },
+                    current: current.as_deref() == Some(m.id.as_str()),
+                });
+            }
+            hud.set_lib_pages(pages as i32);
+            if self.lib.local.is_empty() {
+                format!(
+                    "Arşivin boş. OpenFront sekmesinden harita indir ya da manifest.json ve map.bin \
+                     içeren bir klasörü ekle. Arşiv: {}",
+                    maps::maps_dir().display()
+                )
+            } else if found.is_empty() {
+                "Aramaya uyan harita yok.".to_string()
+            } else {
+                format!("{} harita. Seçmek için tıkla.", self.lib.local.len())
+            }
+        } else {
+            self.lib.request_catalog();
+            // Kimliğe göre sabit sıra: önizlemeler geldikçe kutucuklar yer değiştirmesin.
+            let found: Vec<usize> = (0..self.lib.catalog.len())
+                .filter(|&i| {
+                    let c = &self.lib.catalog[i];
+                    let name = c.info.as_ref().map_or(String::new(), |i| i.name.clone());
+                    hit(&c.id, &name)
+                })
+                .collect();
+            let pages = found.len().div_ceil(PER_PAGE).max(1);
+            self.lib_page = self.lib_page.min(pages - 1);
+            let shown: Vec<usize> = found
+                .iter()
+                .copied()
+                .skip(self.lib_page * PER_PAGE)
+                .take(PER_PAGE)
+                .collect();
+            let ids: Vec<String> = shown
+                .iter()
+                .map(|&i| self.lib.catalog[i].id.clone())
+                .collect();
+            self.lib.request_previews(&ids);
+            for i in shown {
+                let c = self.lib.catalog[i].clone();
+                let thumb = self.thumb_image(&format!("katalog/{}", c.id), c.thumb.as_ref());
+                let info = c.info.clone().unwrap_or_default();
+                let local = self.lib.find_local(&c.id).is_some();
+                let too_big = c.info.as_ref().is_some_and(|i| !i.supported());
+                let state = if self.lib.downloading.contains(&c.id) {
+                    1
+                } else if local {
+                    2
+                } else if too_big {
+                    4
+                } else if c.failed {
+                    3
+                } else {
+                    0
+                };
+                entries.push(MapEntry {
+                    id: c.id.clone().into(),
+                    name: maps::display_name(&c.id, &info).into(),
+                    detail: if too_big {
+                        format!(
+                            "{} × {} kare, çok büyük (kenar en çok {})",
+                            info.width,
+                            info.height,
+                            pbattle_map::MAX_SIDE
+                        )
+                        .into()
+                    } else if c.info.is_some() {
+                        map_detail(&info).into()
+                    } else {
+                        SharedString::new()
+                    },
+                    has_thumb: thumb.is_some(),
+                    thumb: thumb.unwrap_or_default(),
+                    state,
+                    current: current.as_deref() == Some(c.id.as_str()),
+                });
+            }
+            hud.set_lib_pages(pages as i32);
+            match &self.lib.catalog_state {
+                maps::CatalogState::Loading | maps::CatalogState::Idle => {
+                    "OpenFront harita listesi alınıyor…".to_string()
+                }
+                maps::CatalogState::Failed(e) => {
+                    format!("Liste alınamadı: {e}. Bağlantıyı denetleyip sekmeyi yeniden aç.")
+                }
+                maps::CatalogState::Ready if found.is_empty() => {
+                    "Aramaya uyan harita yok.".to_string()
+                }
+                maps::CatalogState::Ready => format!(
+                    "{} harita. Tıklayınca arşive iner. Haritalar OpenFront katkıcılarının, CC BY-SA 4.0.",
+                    self.lib.catalog.len()
+                ),
+            }
+        };
+        hud.set_lib_page(self.lib_page as i32);
+        hud.set_lib_busy(!self.lib.downloading.is_empty());
+        hud.set_lib_status(status.into());
+        hud.set_lib_sel(
+            hud.get_lib_sel()
+                .clamp(0, (entries.len() as i32 - 1).max(0)),
+        );
+        hud.set_lib_entries(ModelRc::new(VecModel::from(entries)));
+    }
+
+    fn lib_turn(&mut self, ui: &AppWindow, delta: i32) {
+        let pages = ui.global::<Hud>().get_lib_pages().max(1) as usize;
+        self.lib_page = (self.lib_page as i64 + delta as i64).clamp(0, pages as i64 - 1) as usize;
+        self.lib_refresh(ui);
+    }
+
+    /// Kutucuk tıklandı: arşivdeki harita seçilir, katalogdaki iner.
+    fn lib_pick(&mut self, ui: &AppWindow, id: &str) {
+        if let Some(m) = self.lib.find_local(id).cloned() {
+            self.select_local(ui, &m);
+            return;
+        }
+        let hud = ui.global::<Hud>();
+        if hud.get_lib_tab() != 1 {
+            return;
+        }
+        let item = self.lib.catalog.iter().find(|c| c.id == id);
+        if let Some(info) = item.and_then(|c| c.info.as_ref())
+            && !info.supported()
+        {
+            hud.set_lib_status(
+                format!(
+                    "{} açılamaz: {} × {} kare, Pbattle en çok {} karelik kenar açar.",
+                    maps::display_name(id, info),
+                    info.width,
+                    info.height,
+                    pbattle_map::MAX_SIDE
+                )
+                .into(),
+            );
+            return;
+        }
+        self.lib.request_download(id);
+        self.lib_refresh(ui);
+    }
+
+    fn select_local(&mut self, ui: &AppWindow, m: &maps::LocalMap) {
+        let hud = ui.global::<Hud>();
+        match m.load() {
+            Ok(map) => {
+                self.preview = Some(map);
+                self.custom_map = true;
+                self.custom_id = Some((m.id.clone(), m.name()));
+                self.map_dirty = true;
+                self.owners_dirty = true;
+                self.fit_menu_camera();
+                hud.set_map_name(m.name().into());
+                hud.set_preview_caption(preview_caption(self).into());
+                hud.set_lib_open(false);
+            }
+            Err(e) => {
+                hud.set_lib_status(format!("{} açılamadı: {e}", m.name()).into());
+            }
+        }
+    }
+
+    fn lib_procedural(&mut self, ui: &AppWindow) {
+        let hud = ui.global::<Hud>();
+        self.custom_map = false;
+        self.custom_id = None;
+        hud.set_map_name(SharedString::new());
+        self.regenerate_preview(hud.get_map_size() as usize);
+        self.owners_dirty = true;
+        hud.set_preview_caption(preview_caption(self).into());
+    }
+
+    /// Arka plandaki ağ ve dosya işlerinin sonuçları.
+    fn poll_library(&mut self, ui: &AppWindow) {
+        let msgs = self.lib.poll();
+        if msgs.is_empty() {
+            return;
+        }
+        let hud = ui.global::<Hud>();
+        let mut note: Option<String> = None;
+        for msg in msgs {
+            match msg {
+                maps::Msg::Picked(Some(dir)) => {
+                    note = Some(format!("{} ekleniyor…", dir.display()));
+                    self.lib.request_import(dir);
+                }
+                maps::Msg::Imported(Ok(m)) => {
+                    hud.set_lib_tab(0);
+                    hud.set_lib_query(SharedString::new());
+                    self.lib_page = self
+                        .lib
+                        .local
+                        .iter()
+                        .position(|l| l.id == m.id)
+                        .unwrap_or(0)
+                        / 12;
+                    note = Some(format!("{} arşive eklendi.", m.name()));
+                }
+                maps::Msg::Imported(Err(e)) => note = Some(format!("Eklenemedi: {e}")),
+                maps::Msg::Downloaded(id, Err(e)) => {
+                    note = Some(format!("{id} inemedi: {e}"));
+                }
+                maps::Msg::Downloaded(_, Ok(m)) => {
+                    note = Some(format!(
+                        "{} arşive indi. Seçmek için yeniden tıkla.",
+                        m.name()
+                    ));
+                }
+                _ => {}
+            }
+        }
+        if hud.get_lib_open() {
+            self.lib_refresh(ui);
+            if let Some(n) = note {
+                hud.set_lib_status(n.into());
+            }
+        }
     }
 
     fn return_to_menu(&mut self, ui: &AppWindow) {
@@ -987,6 +1287,14 @@ impl State {
         hud.set_paused(self.paused);
         hud.set_speed(self.speed as i32);
         hud.set_build_mode(Tool::code(self.tool));
+        hud.set_radial_open(self.radial.is_some());
+        if let Some(r) = &self.radial {
+            hud.set_radial_x(r.px.x / scale);
+            hud.set_radial_y(r.px.y / scale);
+            hud.set_radial_title(r.title.as_str().into());
+            hud.set_radial_color(r.color);
+            hud.set_radial_codes(ModelRc::new(VecModel::from(r.codes.clone())));
+        }
 
         if self.labels_at.elapsed() > Duration::from_millis(300) {
             self.labels_at = Instant::now();
@@ -1799,6 +2107,85 @@ impl State {
         }
     }
 
+    /// Sağ tıklanan karenin komuta halkası: kendi toprağında inşa, düşmanda
+    /// diplomasi, saldırı ve nükleer, tarafsızda saldırı, suda donanma.
+    fn open_radial(&mut self, px: Vec2) {
+        self.radial = None;
+        let Some(game) = self.game.as_ref() else {
+            return;
+        };
+        if game.phase != GamePhase::Playing {
+            return;
+        }
+        let Some(tile) = self.tile_at(px) else { return };
+        let owner = game.owner_at(tile);
+        let nukes = game.rules.nukes;
+        let mut codes = Vec::new();
+        let (title, rgb) = if !game.map.is_land(tile) {
+            codes.push(Tool::code(Some(Tool::Warship)));
+            ("Deniz".to_string(), 0x4a7fa8)
+        } else if owner == Some(game.human) {
+            for t in [Tool::City, Tool::DefensePost, Tool::Port] {
+                codes.push(Tool::code(Some(t)));
+            }
+            if nukes {
+                codes.push(Tool::code(Some(Tool::Silo)));
+                codes.push(Tool::code(Some(Tool::Sam)));
+            }
+            (game.human().name.clone(), game.human().color)
+        } else {
+            let p = owner.and_then(|o| game.player(o));
+            if p.is_some() {
+                codes.push(RADIAL_DIPLO);
+            }
+            if game.is_conquerable(tile) {
+                codes.push(RADIAL_ATTACK);
+            }
+            codes.push(Tool::code(Some(Tool::Transport)));
+            if nukes && p.is_some() {
+                for k in [NukeKind::Atom, NukeKind::Hydrogen, NukeKind::Mirv] {
+                    codes.push(Tool::code(Some(Tool::Nuke(k))));
+                }
+            }
+            match p {
+                Some(p) => (p.name.clone(), p.color),
+                None => ("Tarafsız toprak".to_string(), 0xddd5c1),
+            }
+        };
+        self.radial = Some(Radial {
+            px,
+            owner,
+            codes,
+            title,
+            color: color(rgb),
+        });
+    }
+
+    /// Halkadan seçilen komut: araç o karede hemen kullanılır.
+    fn radial_pick(&mut self, code: i32, ratio: f64) {
+        let Some(r) = self.radial.take() else { return };
+        match code {
+            RADIAL_DIPLO => {
+                self.selected_ship = None;
+                self.diplo_target = r.owner;
+            }
+            RADIAL_ATTACK => {
+                let tool = self.tool.take();
+                self.click(r.px, ratio);
+                self.tool = tool;
+            }
+            _ => {
+                let Some(tool) = Tool::from_code(code) else {
+                    return;
+                };
+                // Araç o karede bir kez kullanılır, sonra bırakılır.
+                self.tool = Some(tool);
+                self.click(r.px, ratio);
+                self.tool = None;
+            }
+        }
+    }
+
     fn pointer(&mut self, kind: i32, button: i32, px: Vec2, ratio: f64) {
         // 3: imleç haritadan çıktı. Sürükleme sürüyorsa bırakma gelene kadar bekle.
         if kind == 3 {
@@ -1852,16 +2239,9 @@ impl State {
                                 Ok(()) => self.toast("Devriye noktası taşındı"),
                                 Err(e) => self.toast(capitalize(&e.to_string())),
                             }
-                        } else if let Some(game) = self.game.as_ref()
-                            && game.phase == GamePhase::Playing
-                            && let Some(o) = self.tile_at(px).and_then(|t| game.owner_at(t))
-                            && o != game.human
-                        {
-                            self.selected_ship = None;
-                            self.diplo_target = Some(o);
                         } else {
                             self.selected_ship = None;
-                            self.diplo_target = None;
+                            self.open_radial(px);
                         }
                     }
                     _ => {}
@@ -1957,7 +2337,9 @@ fn key(state: &mut State, ui: &AppWindow, text: &str) -> bool {
         return false;
     }
     if is(Key::Escape) {
-        if hud.get_help() {
+        if state.radial.is_some() {
+            state.radial = None;
+        } else if hud.get_help() {
             hud.set_help(false);
         } else if state.tool.is_some() {
             state.tool = None;
@@ -2114,8 +2496,16 @@ fn main() -> anyhow::Result<()> {
             .position(|a| a == "--map")
             .and_then(|i| args.get(i + 1))
         {
-            s.preview = Some(Map::openfront(std::path::Path::new(dir))?);
+            let dir = std::path::Path::new(dir);
+            s.preview = Some(Map::openfront(dir)?);
             s.custom_map = true;
+            let id = dir
+                .file_name()
+                .map_or(String::new(), |n| n.to_string_lossy().into_owned());
+            let info = pbattle_map::MapInfo::read(dir).unwrap_or_default();
+            let name = maps::display_name(&id, &info);
+            hud.set_map_name(name.clone().into());
+            s.custom_id = Some((id, name));
         }
         s.regenerate_preview(hud.get_map_size() as usize);
         hud.set_seed(s.seed.to_string().into());
@@ -2172,6 +2562,15 @@ fn main() -> anyhow::Result<()> {
         hud.set_preview_caption(preview_caption(s).into());
     });
     on!(on_to_menu, |s, ui| s.return_to_menu(&ui));
+    on!(on_lib_show, |s, ui| s.lib_show(&ui));
+    on!(on_lib_refresh, |s, ui| {
+        s.lib_page = 0;
+        s.lib_refresh(&ui)
+    });
+    on!(on_lib_page, |s, ui, d| s.lib_turn(&ui, d));
+    on!(on_lib_pick, |s, ui, id| s.lib_pick(&ui, &id));
+    on!(on_lib_import, |s, _ui| s.lib.request_pick());
+    on!(on_lib_procedural, |s, ui| s.lib_procedural(&ui));
     on!(on_save, |s, _ui| s.save());
     on!(on_set_speed, |s, _ui, v| s.speed = v.clamp(1, 3) as u32);
     on!(on_toggle_pause, |s, _ui| s.paused = !s.paused);
@@ -2200,6 +2599,11 @@ fn main() -> anyhow::Result<()> {
         }
     });
     on!(on_clear_selection, |s, _ui| s.selected_ship = None);
+    on!(on_radial_pick, |s, ui, code| {
+        let ratio = ui.global::<Hud>().get_attack_ratio() as f64;
+        s.radial_pick(code, ratio);
+    });
+    on!(on_radial_close, |s, _ui| s.radial = None);
     on!(on_pointer, |s, ui, kind, button, x, y| {
         let scale = ui.window().scale_factor();
         let ratio = ui.global::<Hud>().get_attack_ratio() as f64;
@@ -2278,6 +2682,7 @@ fn main() -> anyhow::Result<()> {
                 s.fit_menu_camera();
             }
             s.scale = scale;
+            s.poll_library(&ui);
             s.step(&ui);
             s.animate_camera();
             s.render(&ui);
@@ -2291,7 +2696,24 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Kutucuktaki boy ve ulus satırı.
+fn map_detail(info: &pbattle_map::MapInfo) -> String {
+    let mut s = format!("{} × {} kare", info.width, info.height);
+    if info.nations > 0 {
+        s.push_str(&format!(", {} ulus noktası", info.nations));
+    }
+    s
+}
+
 fn preview_caption(s: &State) -> String {
+    if let (Some(m), Some((_, name))) = (&s.preview, &s.custom_id) {
+        return format!(
+            "{name}: {} × {} kare, {} kara karesi. Harita OpenFront, CC BY-SA 4.0",
+            m.width(),
+            m.height(),
+            fmt(m.land_count() as f64),
+        );
+    }
     match &s.preview {
         Some(m) => format!(
             "{} × {} kare, {} kara karesi, tohum {}",

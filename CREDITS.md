@@ -7,8 +7,12 @@
 - Kullanım: oynanış kuralları, sayısal denge sabitleri ve saldırı çözümü
   incelenip Rust ile yeniden uygulandı. Kod kopyalanmadı; formüller
   `docs/MECHANICS.md` içinde kaynak dosya ve işlev adlarıyla izlenir.
-- Harita dosyaları kullanılırsa OpenFront varlık lisansı (CC BY-SA 4.0)
-  geçerlidir.
+- Haritalar: menüdeki harita arşivi OpenFront deposunun
+  `resources/maps/<ad>/` klasöründen `manifest.json`, `map.bin` ve
+  `map16x.bin` dosyalarını oyuncu isteyince indirir. Bu varlıklar
+  OpenFront Inc. ve katkıcılarınındır, CC BY-SA 4.0 ile lisanslıdır
+  (OpenFront `LICENSING.md`). Pbattle bunları depoda ya da pakette dağıtmaz;
+  menüdeki önizleme satırı kaynağı ve lisansı gösterir.
 
 ## REA
 

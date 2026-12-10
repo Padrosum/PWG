@@ -331,6 +331,9 @@ fn sync_request(hud: &Hud, game: &Game) {
                 (r.until.saturating_sub(game.tick) / game.rules.tick_hz.max(1) as u64) as i32,
             );
             hud.set_req_more(reqs.len() as i32 - 1);
+            hud.set_req_total(
+                (game.rules.alliance_request_ticks / game.rules.tick_hz.max(1) as u64) as i32,
+            );
         }
         None => hud.set_req_visible(false),
     }

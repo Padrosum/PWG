@@ -46,6 +46,10 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
   tarafsızlaştırır, yapıları yıkar, orduyu eritir ve geride saldırıyı
   pahalılaştıran serpinti bırakır. Yörünge yayı, hedef ve patlama halkaları
   haritada görünür.
+- **Harita arşivi:** menüde `H` ya da **Arşiv**. OpenFront'un 150'yi aşkın
+  gerçek dünya haritası küçük resimleriyle listelenir, tıklayınca arşive iner;
+  `manifest.json` ve `map.bin` içeren bir klasör de eklenebilir. Seçilen harita
+  menüde büyük önizlemeyle görünür. Ağ yalnız katalogda kullanılır.
 - **Deniz savaşı:** kıyı yumuşatmalı deniz A*'sı, taşıma gemisiyle amfibi
   çıkarma ve geri çekilme, savaş gemisi devriyesi, topçu menzili, onarım ve
   gazilik rütbeleri.
@@ -83,12 +87,12 @@ Son sürüm **v0.5.0** ([sürüm notları](docs/surum-notlari/v0.5.0.md)).
 stratejik noktalar ve hedefli saldırı. **v0.2** ile gelenler: kara savaşı, genişleme, şehirler, savunma noktaları,
 limanlar, amfibi taşıma gemileri, devriye gezen savaş gemileri, yapay zekâ,
 zafer/elenme, kayıt ve Slint arayüzü çalışır. **v0.5** (diplomasi, ekonomi,
-takımlar, ortak zafer) ve **v0.4** (stratejik silahlar) tamamlandı. Harita
-paketleri ve dağıtım [yol haritasında](ROADMAP.md).
+takımlar, ortak zafer) ve **v0.4** (stratejik silahlar) tamamlandı. **v0.6**
+ile harita arşivi ve AppImage geldi. Sonrası [yol haritasında](ROADMAP.md).
 
 ## Derleme
 
-Gerekenler: Rust 1.90+, Vulkan sürücüsü, Wayland veya X11 geliştirme
+Gerekenler: Rust 1.92+, Vulkan sürücüsü, Wayland veya X11 geliştirme
 başlıkları.
 
 ```bash
@@ -111,6 +115,18 @@ ve X11 başlıkları gerekir.
 ./install.sh            # ~/.local/bin/pbattle + masaüstü girdisi ve simge
 ./install.sh --system   # /usr/local (sudo)
 ```
+
+### AppImage
+
+```bash
+./packaging/appimage.sh          # podman/docker ile Debian bookworm'da derler
+./packaging/appimage.sh --yerel  # kapsayıcısız, bu makinenin glibc'siyle
+```
+
+Çıktı `target/pbattle-<sürüm>-x86_64.AppImage`. Kapsayıcıda derlenen paket
+glibc 2.36 ve üstünü ister (Debian 12, Ubuntu 23.04+, Fedora 37+). Vulkan,
+Wayland/X11, ALSA ve fontconfig sistemden gelir. Harita indirmek için `curl`
+gerekir.
 
 ### Komut satırı seçenekleri
 
@@ -189,7 +205,7 @@ yaklaştıkça yavaşlar.
 | `crates/pbattle-core` | Deterministik simülasyon: sahiplik, ordu, saldırı, yapı, gemi ve topçu |
 | `crates/pbattle-ai` | Ulus/kabile kara, deniz ve diplomasi davranışı |
 | `crates/pbattle-render` | wgpu harita çizimi, kamera, küçük harita |
-| `crates/pbattle-app` | Slint arayüzü, olay döngüsü, gemi seçimi ve kayıt |
+| `crates/pbattle-app` | Slint arayüzü, olay döngüsü, gemi seçimi, kayıt ve harita arşivi |
 | `docs/` | Mimari, kurallar, harita biçimi |
 
 Mimari ve veri akışı: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -214,8 +230,9 @@ Diplomasi ve ekonomi ölçümü (olay sayıları, gelir kalemleri):
 
 Kaynak **AGPL-3.0-or-later**. Kurallar ve oynanış
 [OpenFrontIO](https://github.com/openfrontio/OpenFrontIO) projesinden
-uyarlanmıştır (AGPL-3.0); harita dosyaları kullanılırsa OpenFront varlık
-lisansı (CC BY-SA 4.0) geçerlidir. Ayrıntı: [CREDITS.md](CREDITS.md).
+uyarlanmıştır (AGPL-3.0). Arşivden indirilen haritalar OpenFront Inc. ve
+katkıcılarınındır, CC BY-SA 4.0 ile kullanılır; depoya ve pakete harita
+konmaz, yalnız oyuncu isteyince indirilir. Ayrıntı: [CREDITS.md](CREDITS.md).
 
 İnceleme yöntemi: [morluto/rea](https://github.com/morluto/rea) ile kaynak ve
 çalışma zamanı davranışı izlenerek kurallar çıkarıldı.

@@ -1,7 +1,7 @@
-// Görsel dil: harekât masası üstünde topografik pafta (bkz. DESIGN.md).
-// Düz mürekkep paneller, kıl çizgileri, tek sinyal rengi. Etiketler cümle
-// düzeninde ve harf aralıksız; büyük harf yalnız kelime işaretinde (PBATTLE).
-// Yuvarlak kart, gölge, gradyan, ışıma yok.
+// Görsel dil: "Karargâh" (bkz. DESIGN.md). Topografik pafta harekât masasında;
+// arayüz zırh çeliği paneller, pirinç köşe ve kıl çizgileri, plaka başlıklar ve
+// ikonlu komuta kartıdır. Tek sinyal rengi (kırmızı turuncu) tehdit ve birincil
+// eyleme ayrılır; pirinç seçimi ve çerçeveyi taşır.
 
 import "./fonts/Barlow-Regular.ttf";
 import "./fonts/Barlow-Medium.ttf";
@@ -9,17 +9,25 @@ import "./fonts/BarlowCondensed-Medium.ttf";
 import "./fonts/BarlowCondensed-SemiBold.ttf";
 
 export global Theme {
-    out property <color> ink: #0c0f12;
-    out property <color> panel: #12161a;
-    out property <color> raised: #1b2127;
-    out property <color> line: #283037;
-    out property <color> text: #ece7dc;
-    out property <color> muted: #969ca2;
-    out property <color> faint: #5c636a;
+    out property <color> ink: #0a0d10;
+    out property <color> panel: #171c21;
+    out property <color> panel-low: #101418;
+    out property <color> raised: #222a31;
+    out property <color> plate: #1d242b;
+    out property <color> line: #2a3239;
+    out property <color> line-hi: #3a444d;
+    out property <color> rim: #05070a;
+    out property <color> brass: #c9a453;
+    out property <color> brass-dim: #75612f;
+    out property <color> brass-text: #dcc996;
+    out property <color> text: #ece4d0;
+    out property <color> muted: #9aa0a3;
+    out property <color> faint: #5f666c;
     out property <color> accent: #e8572a;
-    out property <color> accent-ink: #160803;
+    out property <color> accent-hi: #ff7c48;
+    out property <color> accent-ink: #1a0904;
     out property <color> warn: #e8a33a;
-    out property <color> good: #5fa86a;
+    out property <color> good: #6fae5c;
     // Harita üstü işaretlerin kontur ve dolgu renkleri (saf beyaz/siyah değil).
     out property <color> mark-light: #f2ede2;
     out property <color> mark-dark: #15191d;
@@ -29,7 +37,108 @@ export global Theme {
     out property <length> gap: 8px;
 }
 
-// Küçük etiket: gövde yazısı, bir basamak küçük, cümle düzeni, aralıksız.
+// Hareket düzeyi: 0 kapalı, 1 sade (geçişler), 2 tam (döngüler de).
+// Rust `Hud.opt-motion` ile birlikte ayarlar; pencere de eşitler.
+export global Motion {
+    in-out property <int> level: 2;
+    out property <bool> moves: self.level >= 1;
+    out property <bool> loops: self.level >= 2;
+    // Döngüler için saniye sayacı; döngü kapalıyken 0'da durur.
+    out property <float> sec: self.loops ? animation-tick() / 1s : 0;
+    out property <duration> fast: self.moves ? 140ms : 0ms;
+    out property <duration> slow: self.moves ? 420ms : 0ms;
+    // 0..1 arası dalga; döngü kapalıyken 1 (tam görünür).
+    public pure function pulse(hz: float) -> float {
+        if (!self.loops) {
+            return 1;
+        }
+        return (Math.sin(360deg * self.sec * hz) + 1) / 2;
+    }
+}
+
+// İkon çizimleri: 24 birimlik kutuda dolgu ve çizgi yolları.
+export global Icons {
+    public pure function fill(k: int) -> string {
+        if (k == 1) { return "M 3 16 C 3 9 7 4.5 12 4.5 C 17 4.5 21 9 21 16 Z M 1 17 L 23 17 L 23 19.5 L 1 19.5 Z"; }
+        if (k == 2) { return "M 12 2.5 A 9.5 9.5 0 1 1 11.99 2.5 Z M 12 5.5 A 6.5 6.5 0 1 0 12.01 5.5 Z M 12 8 L 15.5 12 L 12 16 L 8.5 12 Z"; }
+        if (k == 3) { return "M 4 2 L 6.5 2 L 6.5 22 L 4 22 Z M 6.5 3 L 20 3 L 16.5 7.5 L 20 12 L 6.5 12 Z"; }
+        if (k == 4) { return "M 2 22 L 2 11 L 7 11 L 7 6 L 12 3 L 17 6 L 17 13 L 22 13 L 22 22 Z M 10 8 L 14 8 L 14 10 L 10 10 Z M 10 12 L 14 12 L 14 14 L 10 14 Z M 4 14 L 6 14 L 6 16 L 4 16 Z M 18 16 L 20 16 L 20 18 L 18 18 Z"; }
+        if (k == 5) { return "M 12 2 L 21 5 L 21 11 C 21 16.5 17.5 20.5 12 22.5 C 6.5 20.5 3 16.5 3 11 L 3 5 Z M 12 5.5 L 12 19.5 C 15.5 18 18 15 18 11 L 18 7.2 Z"; }
+        if (k == 6) { return "M 12 1.5 A 2.6 2.6 0 1 1 11.99 1.5 Z M 12 3 A 1.1 1.1 0 1 0 12.01 3 Z"; }
+        if (k == 7) { return "M 1 14 L 23 14 L 20 19 L 4 19 Z M 6 14 L 6 10.5 L 12 10.5 L 12 7.5 L 15.5 7.5 L 15.5 14 Z M 13 7.5 L 13 3.5 L 14.2 3.5 L 14.2 7.5 Z M 16 10 L 21 9 L 21 10 L 16 11 Z"; }
+        if (k == 8) { return "M 2 13 L 22 13 L 19 19 L 5 19 Z M 7 12 L 7 7 L 17 7 L 17 12 Z"; }
+        if (k == 9) { return "M 12 1 L 15.5 6.5 L 15.5 17 L 19 21.5 L 19 23 L 5 23 L 5 21.5 L 8.5 17 L 8.5 6.5 Z"; }
+        if (k == 11) { return "M 10.4 14.8 L 6.7 21.1 A 10.5 10.5 0 0 1 1.5 12.0 L 8.8 12.0 A 3.2 3.2 0 0 0 10.4 14.8 Z M 10.4 9.2 L 6.8 2.9 A 10.5 10.5 0 0 1 17.2 2.9 L 13.6 9.2 A 3.2 3.2 0 0 0 10.4 9.2 Z M 15.2 12.0 L 22.5 12.0 A 10.5 10.5 0 0 1 17.2 21.1 L 13.6 14.8 A 3.2 3.2 0 0 0 15.2 12.0 Z M 12 10.2 A 1.8 1.8 0 1 1 11.99 10.2 Z"; }
+        if (k == 12) { return "M 10.8 14.1 L 8.4 18.2 A 7.2 7.2 0 0 1 4.8 12.0 L 9.6 12.0 A 2.4 2.4 0 0 0 10.8 14.1 Z M 10.8 9.9 L 8.4 5.8 A 7.2 7.2 0 0 1 15.6 5.8 L 13.2 9.9 A 2.4 2.4 0 0 0 10.8 9.9 Z M 14.4 12.0 L 19.2 12.0 A 7.2 7.2 0 0 1 15.6 18.2 L 13.2 14.1 A 2.4 2.4 0 0 0 14.4 12.0 Z M 12 10.6 A 1.4 1.4 0 1 1 11.99 10.6 Z"; }
+        if (k == 13) { return "M 6 2 L 8.5 6 L 8.5 14 L 3.5 14 L 3.5 6 Z M 12 7 L 14.5 11 L 14.5 22 L 9.5 22 L 9.5 11 Z M 18 2 L 20.5 6 L 20.5 14 L 15.5 14 L 15.5 6 Z"; }
+        if (k == 14) { return "M 5 3 L 21 19 L 19 21 L 3 5 Z M 19 3 L 21 5 L 5 21 L 3 19 Z M 1 6 L 6 1 L 9 4 L 4 9 Z M 23 6 L 18 1 L 15 4 L 20 9 Z"; }
+        if (k == 15) { return "M 12 1 L 15 6 L 21 3 L 19 9 L 23 12 L 19 15 L 21 21 L 15 18 L 12 23 L 9 18 L 3 21 L 5 15 L 1 12 L 5 9 L 3 3 L 9 6 Z"; }
+        if (k == 16) { return "M 12 3 A 9 9 0 1 1 11.99 3 Z M 12 6 A 6 6 0 1 0 12.01 6 Z M 12 9 A 3 3 0 1 1 11.99 9 Z"; }
+        if (k == 19) { return "M 12 10 A 2 2 0 1 1 11.99 10 Z"; }
+        if (k == 21) { return "M 6 4 L 10 4 L 10 20 L 6 20 Z M 14 4 L 18 4 L 18 20 L 14 20 Z"; }
+        if (k == 22) { return "M 6 3 L 20 12 L 6 21 Z"; }
+        if (k == 24) { return "M 12 2 L 23 21 L 1 21 Z M 11 9 L 13 9 L 12.6 15 L 11.4 15 Z M 11 17 L 13 17 L 13 19 L 11 19 Z"; }
+        if (k == 25) { return "M 3 18 L 2 7 L 7.5 11 L 12 4 L 16.5 11 L 22 7 L 21 18 Z M 3 19.5 L 21 19.5 L 21 21.5 L 3 21.5 Z"; }
+        if (k == 27) { return "M 3 3 L 18 3 L 21 6 L 21 21 L 3 21 Z M 7 3 L 7 9 L 16 9 L 16 3 Z M 7 13 L 17 13 L 17 21 L 7 21 Z"; }
+        if (k == 28) { return "M 11 18 L 13 18 L 13 20 L 11 20 Z"; }
+        return "";
+    }
+    public pure function line(k: int) -> string {
+        if (k == 6) { return "M 12 6 L 12 21 M 7 10 L 17 10 M 4 14 C 4.5 18.5 8 21 12 21 C 16 21 19.5 18.5 20 14"; }
+        if (k == 10) { return "M 4 13 L 12 5 L 20 13 M 4 21 L 12 13 L 20 21"; }
+        if (k == 12) { return "M 12 1.8 A 10.2 10.2 0 1 1 11.99 1.8"; }
+        if (k == 17) { return "M 12 9 L 12 3 M 9.5 5.5 L 12 3 L 14.5 5.5 M 15 12 L 21 12 M 18.5 9.5 L 21 12 L 18.5 14.5 M 9 12 L 3 12 M 5.5 9.5 L 3 12 L 5.5 14.5 M 12 15 L 12 21 M 9.5 18.5 L 12 21 L 14.5 18.5"; }
+        if (k == 18) { return "M 3 21 L 19 5 M 11 5 L 19 5 L 19 13"; }
+        if (k == 19) { return "M 12 4.5 A 7.5 7.5 0 1 1 11.99 4.5 M 12 1 L 12 6 M 12 18 L 12 23 M 1 12 L 6 12 M 18 12 L 23 12"; }
+        if (k == 20) { return "M 9 6 A 6 6 0 1 1 8.99 6 M 15 6 A 6 6 0 1 1 14.99 6"; }
+        if (k == 23) { return "M 4 6 L 20 6 M 4 12 L 20 12 M 4 18 L 20 18"; }
+        if (k == 26) { return "M 12 8 A 4 4 0 1 1 11.99 8 M 12 2 L 12 5 M 12 19 L 12 22 M 2 12 L 5 12 M 19 12 L 22 12 M 4.9 4.9 L 7 7 M 17 17 L 19.1 19.1 M 4.9 19.1 L 7 17 M 17 7 L 19.1 4.9"; }
+        if (k == 28) { return "M 8.5 9 C 8.5 4.5 15.5 4.5 15.5 9 C 15.5 12 12 12 12 15.5"; }
+        if (k == 29) { return "M 10 4 L 4 4 L 4 20 L 10 20 M 9 12 L 21 12 M 16 7 L 21 12 L 16 17"; }
+        if (k == 30) { return "M 3 3 L 17 17 M 21 3 L 7 17 M 14 20 L 20 14 M 4 14 L 10 20"; }
+        if (k == 31) { return "M 6 6 L 18 18 M 18 6 L 6 18"; }
+        if (k == 32) { return "M 12 2.5 A 9.5 9.5 0 1 1 11.99 2.5 M 2.5 12 L 21.5 12 M 12 2.5 C 7 7 7 17 12 21.5 C 17 17 17 7 12 2.5"; }
+        if (k == 33) { return "M 15 5 L 8 12 L 15 19"; }
+        if (k == 34) { return "M 9 5 L 16 12 L 9 19"; }
+        if (k == 35) { return "M 4 12 A 8 8 0 1 0 6.4 6.3 M 3 3 L 6.4 6.3 L 10 5"; }
+        return "";
+    }
+}
+
+// İkon kodları: 1 asker, 2 altın, 3 toprak, 4 şehir, 5 savunma, 6 liman,
+// 7 savaş gemisi, 8 çıkarma, 9 silo, 10 SAM, 11 atom, 12 hidrojen, 13 MIRV,
+// 14 maden, 15 kale, 16 kasaba, 17 yayıl, 18 hücum, 19 bölge, 20 diplomasi,
+// 21 duraklat, 22 oynat, 23 menü, 24 uyarı, 25 taç, 26 ayarlar, 27 kaydet,
+// 28 yardım, 29 çıkış, 30 kılıçlar, 31 kapat, 32 küre, 33 sol, 34 sağ, 35 yükle.
+export component Icon inherits Rectangle {
+    in property <int> kind;
+    in property <color> tint: Theme.text;
+    in property <length> size: 18px;
+    width: root.size;
+    height: root.size;
+    if Icons.fill(root.kind) != "": Path {
+        width: root.size;
+        height: root.size;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.tint;
+        fill-rule: evenodd;
+        commands: Icons.fill(root.kind);
+    }
+    if Icons.line(root.kind) != "": Path {
+        width: root.size;
+        height: root.size;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.tint;
+        stroke-width: max(1.4px, root.size / 10);
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        commands: Icons.line(root.kind);
+    }
+}
+
+// Küçük etiket: gövde yazısı, cümle düzeni.
 export component Label inherits Text {
     font-family: Theme.body;
     font-weight: 500;
@@ -38,20 +147,31 @@ export component Label inherits Text {
     vertical-alignment: center;
 }
 
-// Klavye tuşu ipucu: ince çerçeveli küçük kutu.
+// Klavye tuşu: alt kenarı kalın küçük tuş başlığı.
 export component Key inherits Rectangle {
     in property <string> text;
-    in property <color> tint: Theme.faint;
+    in property <color> tint: Theme.muted;
+    // Renkli düğme üstünde: dolgusuz, yalnız kontur.
+    in property <bool> flat;
     width: max(18px, k.preferred-width + 8px);
     height: 18px;
-    border-width: 1px;
-    border-color: root.tint.with-alpha(0.6);
     border-radius: 2px;
+    background: root.flat ? transparent : @linear-gradient(180deg, #2a323a 0%, #1b2127 100%);
+    border-width: 1px;
+    border-color: root.flat ? root.tint.with-alpha(0.6) : #3a444d;
+    if !root.flat: Rectangle {
+        y: parent.height - 2px;
+        height: 2px;
+        x: 1px;
+        width: parent.width - 2px;
+        background: #0b0e11;
+    }
     k := Text {
+        y: 0px;
         text: root.text;
         font-family: Theme.body;
         font-weight: 500;
-        font-size: 11px;
+        font-size: 10.5px;
         color: root.tint;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -67,52 +187,237 @@ export component Figure inherits Text {
     vertical-alignment: center;
 }
 
-// Haritaya düşen tıklamaları ve tekerleği yutan düz panel.
-export component Panel inherits Rectangle {
-    background: Theme.panel;
-    border-width: 1px;
-    border-color: Theme.line;
-    TouchArea {
-        scroll-event(e) => { accept }
+// Pirinç köşe: L biçimli iki kısa çubuk.
+component Corner inherits Rectangle {
+    in property <bool> right;
+    in property <bool> bottom;
+    in property <color> tint: Theme.brass;
+    in property <length> arm: 10px;
+    width: self.arm;
+    height: self.arm;
+    Rectangle { x: 0; y: root.bottom ? root.arm - 2px : 0; width: root.arm; height: 2px; background: root.tint; }
+    Rectangle { x: root.right ? root.arm - 2px : 0; y: 0; width: 2px; height: root.arm; background: root.tint; }
+}
+
+// Zırh panel: degrade çelik, koyu dış kenar, içte pirinç kıl çizgisi, köşelerde
+// pirinç. `enter` ile açılırken kayar: 1 soldan, 2 sağdan, 3 üstten, 4 alttan.
+export component Frame inherits Rectangle {
+    in property <int> enter;
+    in property <bool> trim: true;
+    in property <bool> shadow: true;
+    in property <color> corner: Theme.brass;
+    property <float> k: Motion.moves && root.enter != 0 ? 0 : 1;
+    init => { self.k = 1; }
+    animate k { duration: Motion.moves ? 460ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1); }
+
+    skin := Rectangle {
+        x: root.enter == 1 ? -28px * (1 - root.k) : root.enter == 2 ? 28px * (1 - root.k) : 0;
+        y: root.enter == 3 ? -18px * (1 - root.k) : root.enter == 4 ? 18px * (1 - root.k) : 0;
+        width: root.width;
+        height: root.height;
+        opacity: root.k;
+        background: @linear-gradient(180deg, Theme.panel 0%, Theme.panel-low 100%);
+        border-width: 1px;
+        border-color: Theme.rim;
+        drop-shadow-blur: root.shadow ? 18px : 0;
+        drop-shadow-color: #00000088;
+        drop-shadow-offset-y: 5px;
+        Rectangle {
+            x: 3px;
+            y: 3px;
+            width: parent.width - 6px;
+            height: parent.height - 6px;
+            border-width: 1px;
+            border-color: Theme.brass.with-alpha(0.16);
+        }
+        if root.trim: Corner { x: 1px; y: 1px; tint: root.corner; }
+        if root.trim: Corner { x: parent.width - self.width - 1px; y: 1px; right: true; tint: root.corner; }
+        if root.trim: Corner { x: 1px; y: parent.height - self.height - 1px; bottom: true; tint: root.corner; }
+        if root.trim: Corner { x: parent.width - self.width - 1px; y: parent.height - self.height - 1px; right: true; bottom: true; tint: root.corner; }
+        // Haritaya düşen tıklamaları ve tekerleği yutar.
+        TouchArea {
+            scroll-event(e) => { accept }
+        }
+        @children
+    }
+}
+
+// Kenar süsü olmayan panel.
+export component Panel inherits Frame {
+    trim: false;
+}
+
+// Panel başlık plakası: koyu şerit, pirinç ikon ya da elmas, büyük harf başlık.
+export component Plate inherits Rectangle {
+    in property <string> title;
+    in property <int> icon;
+    in property <color> tint: Theme.brass;
+    height: 30px;
+    background: @linear-gradient(180deg, #252d35 0%, #1a2027 100%);
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: @linear-gradient(90deg, root.tint.with-alpha(0.75) 0%, root.tint.with-alpha(0.25) 55%, root.tint.with-alpha(0.0) 100%);
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 8px;
+        if root.icon != 0: Icon {
+            y: (parent.height - self.height) / 2;
+            kind: root.icon;
+            size: 14px;
+            tint: root.tint;
+        }
+        if root.icon == 0: Rectangle {
+            width: 7px;
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                background: root.tint;
+                transform-rotation: 45deg;
+            }
+        }
+        Text {
+            text: root.title;
+            font-family: Theme.cond;
+            font-weight: 600;
+            font-size: 14px;
+            letter-spacing: 1.4px;
+            color: Theme.brass-text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: end;
+            @children
+        }
+    }
+}
+
+// Bölüm ayırıcı: küçük başlık ve uzayan kıl çizgisi.
+export component Section inherits HorizontalLayout {
+    in property <string> title;
+    spacing: 8px;
+    Text {
+        text: root.title;
+        font-family: Theme.cond;
+        font-weight: 600;
+        font-size: 13px;
+        letter-spacing: 0.6px;
+        color: Theme.brass-text.with-alpha(0.85);
+        vertical-alignment: center;
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+        Rectangle {
+            y: parent.height / 2;
+            height: 1px;
+            background: @linear-gradient(90deg, Theme.brass-dim.with-alpha(0.7) 0%, Theme.line.with-alpha(0) 100%);
+        }
     }
     @children
 }
 
+// Düğme: çelik plaka; üstüne gelince pirinç kenar ve parıltı geçişi.
+// `selected` klavye ya da fare seçimini gösterir (sol pirinç ok).
 export component Btn inherits Rectangle {
     in property <string> text;
     in property <string> hint;
+    in property <int> icon;
     in property <bool> primary;
     in property <bool> active;
     in property <bool> enabled: true;
+    in property <bool> selected;
+    in property <length> font-size: 15px;
+    out property <bool> hover: ta.has-hover;
     callback clicked;
+    callback hovered;
+    property <bool> hl: (ta.has-hover || root.selected) && root.enabled;
 
-    min-height: 32px;
+    min-height: 34px;
     border-radius: 2px;
+    clip: true;
     border-width: 1px;
-    border-color: !root.enabled ? Theme.line : (root.primary || root.active) ? Theme.accent : ta.has-hover ? Theme.muted : Theme.line;
-    background: root.primary ? (ta.pressed ? Theme.accent.darker(0.15) : ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : root.active ? Theme.accent.with-alpha(0.14)
-        : ta.has-hover && root.enabled ? Theme.raised : transparent;
-    animate background, border-color { duration: 120ms; }
+    border-color: !root.enabled ? Theme.line
+        : root.primary ? (root.hl ? #ffb08a : #f08356)
+        : root.active ? Theme.accent
+        : root.hl ? Theme.brass : Theme.line-hi;
+    background: root.primary
+        ? @linear-gradient(180deg, (ta.pressed ? #c94a1e : root.hl ? #ff8452 : #f26a3a) 0%, (ta.pressed ? #a63a14 : root.hl ? #e35a28 : #cf4b1f) 100%)
+        : root.active
+        ? @linear-gradient(180deg, #43281d 0%, #2c1a13 100%)
+        : @linear-gradient(180deg, (ta.pressed ? #1a2026 : root.hl ? #2e3841 : #242c34) 0%, (ta.pressed ? #222a31 : root.hl ? #212930 : #1a2027) 100%);
+    animate border-color { duration: Motion.fast; }
+
+    // Üst ışık çizgisi.
+    Rectangle {
+        y: 1px;
+        x: 1px;
+        width: parent.width - 2px;
+        height: 1px;
+        background: root.primary ? #ffffff40 : #ffffff12;
+    }
+    // Etkin araç: içte nabız gibi atan sinyal çerçevesi.
+    if root.active: Rectangle {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        border-width: 1px;
+        border-color: Theme.accent.with-alpha(0.25 + 0.55 * Motion.pulse(1.4));
+    }
+    // Parıltı geçişi.
+    Rectangle {
+        y: 0;
+        width: 46px;
+        height: parent.height;
+        x: root.hl && Motion.moves ? parent.width + 10px : -56px;
+        animate x { duration: root.hl && Motion.moves ? 520ms : 0ms; easing: ease-out; }
+        background: @linear-gradient(90deg, #ffffff00 0%, (root.primary ? #ffffff38 : #ffffff14) 50%, #ffffff00 100%);
+    }
+    // Seçim oku.
+    if root.selected && !root.primary: Path {
+        x: 5px + 2px * Motion.pulse(1.2);
+        y: (parent.height - 10px) / 2;
+        width: 6px;
+        height: 10px;
+        viewbox-width: 6;
+        viewbox-height: 10;
+        fill: Theme.brass;
+        commands: "M 0 0 L 6 5 L 0 10 Z";
+    }
 
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-left: root.selected && !root.primary ? 18px : 12px;
+        padding-right: 10px;
         spacing: 8px;
+        animate padding-left { duration: Motion.fast; }
+        opacity: root.enabled ? 1 : 0.45;
+        if root.icon != 0: Icon {
+            y: (parent.height - self.height) / 2;
+            kind: root.icon;
+            size: 15px;
+            tint: root.primary ? Theme.accent-ink : root.hl ? Theme.brass-text : Theme.muted;
+        }
         Text {
             text: root.text;
             font-family: Theme.cond;
             font-weight: 600;
-            font-size: 15px;
+            font-size: root.font-size;
             vertical-alignment: center;
-            horizontal-alignment: root.hint == "" ? center : left;
+            horizontal-alignment: root.hint == "" && root.icon == 0 ? center : left;
             horizontal-stretch: 1;
-            color: root.primary ? Theme.accent-ink : root.enabled ? Theme.text : Theme.faint;
+            overflow: elide;
+            color: root.primary ? Theme.accent-ink : root.hl ? #fff6e0 : Theme.text;
         }
         if root.hint != "": Key {
             y: (parent.height - self.height) / 2;
             text: root.hint;
-            tint: root.primary ? Theme.accent-ink : Theme.faint;
+            flat: root.primary;
+            tint: root.primary ? Theme.accent-ink : Theme.muted;
         }
     }
 
@@ -120,29 +425,185 @@ export component Btn inherits Rectangle {
         enabled: root.enabled;
         mouse-cursor: root.enabled ? pointer : default;
         clicked => { root.clicked(); }
+        changed has-hover => {
+            if self.has-hover {
+                root.hovered();
+            }
+        }
     }
 }
 
-// Yan yana seçenekler; biri seçili.
-export component Segmented inherits HorizontalLayout {
-    in property <[string]> options;
-    in-out property <int> value;
-    callback changed(int);
-    spacing: 0px;
-    for o[i] in root.options: Rectangle {
-        min-height: 30px;
-        min-width: seg-text.preferred-width + 18px;
-        horizontal-stretch: 1;
+// Komuta kartı karesi: ikon, ad, bedel; köşede kısayol.
+export component Tile inherits Rectangle {
+    in property <int> icon;
+    in property <string> name;
+    in property <string> cost;
+    in property <string> key;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    in property <int> code;
+    out property <bool> hover: ta.has-hover;
+    callback clicked;
+    callback hover-changed(bool);
+    property <bool> hl: ta.has-hover && root.enabled;
+    height: 60px;
+    min-width: 54px;
+    horizontal-stretch: 1;
+    clip: true;
+    border-radius: 2px;
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : root.hl ? Theme.brass : Theme.line-hi;
+    animate border-color { duration: Motion.fast; }
+    background: root.active
+        ? @linear-gradient(180deg, #4a2a1d 0%, #2c1a13 100%)
+        : @linear-gradient(180deg, (ta.pressed ? #1a2026 : root.hl ? #2f3943 : #232b33) 0%, (root.hl ? #1f272e : #181e24) 100%);
+    Rectangle { x: 1px; y: 1px; width: parent.width - 2px; height: 1px; background: #ffffff12; }
+    if root.active: Rectangle {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
         border-width: 1px;
-        border-color: i == root.value ? Theme.accent : Theme.line;
-        background: i == root.value ? Theme.accent.with-alpha(0.14) : seg-ta.has-hover ? Theme.raised : transparent;
-        animate background { duration: 120ms; }
-        seg-text := Text {
-            text: o;
+        border-color: Theme.accent.with-alpha(0.2 + 0.6 * Motion.pulse(1.4));
+        background: Theme.accent.with-alpha(0.04 + 0.08 * Motion.pulse(1.4));
+    }
+    Rectangle {
+        y: 0;
+        width: 30px;
+        height: parent.height;
+        x: root.hl && Motion.moves ? parent.width + 8px : -40px;
+        animate x { duration: root.hl && Motion.moves ? 480ms : 0ms; easing: ease-out; }
+        background: @linear-gradient(90deg, #ffffff00 0%, #ffffff14 50%, #ffffff00 100%);
+    }
+    VerticalLayout {
+        padding: 4px;
+        padding-top: 7px;
+        spacing: 2px;
+        alignment: start;
+        opacity: root.enabled || root.active ? 1 : 0.4;
+        HorizontalLayout {
+            alignment: center;
+            height: 21px;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                kind: root.icon;
+                size: root.hl ? 21px : 19px;
+                animate size { duration: Motion.fast; }
+                tint: root.active ? Theme.accent-hi : root.hl ? Theme.brass-text : Theme.text;
+            }
+        }
+        Text {
+            text: root.name;
             font-family: Theme.cond;
             font-weight: 600;
-            font-size: 14px;
-            color: i == root.value ? Theme.text : Theme.muted;
+            font-size: 12.5px;
+            color: Theme.text;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            text: root.cost;
+            font-family: Theme.body;
+            font-weight: 500;
+            font-size: 10.5px;
+            color: root.enabled ? Theme.brass-text.with-alpha(0.85) : Theme.faint;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+    if root.key != "": Text {
+        x: parent.width - self.preferred-width - 4px;
+        y: 2px;
+        text: root.key;
+        font-family: Theme.body;
+        font-weight: 500;
+        font-size: 10px;
+        color: Theme.faint;
+    }
+    ta := TouchArea {
+        mouse-cursor: root.enabled || root.active ? pointer : default;
+        changed has-hover => { root.hover-changed(self.has-hover); }
+        clicked => {
+            if root.enabled || root.active {
+                root.clicked();
+            }
+        }
+    }
+}
+
+// Yan yana seçenekler; seçili olanın altında kayan pirinç çubuk.
+// Tekerlek seçimi değiştirir; isteğe bağlı ikonlar.
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in property <[int]> icons;
+    in-out property <int> value;
+    callback changed(int);
+    property <length> cell: root.width / max(1, root.options.length);
+    function go(d: int) {
+        let n = clamp(root.value + d, 0, root.options.length - 1);
+        if n != root.value {
+            root.value = n;
+            root.changed(n);
+        }
+    }
+    min-height: 32px;
+    min-width: root.options.length * 52px;
+    horizontal-stretch: 1;
+    border-width: 1px;
+    border-color: Theme.line-hi;
+    background: @linear-gradient(180deg, #12171c 0%, #181e24 100%);
+    TouchArea {
+        scroll-event(e) => {
+            root.go(e.delta-y > 0 || e.delta-x > 0 ? -1 : 1);
+            accept
+        }
+    }
+    // Seçili arka plan ve kayan çubuk.
+    Rectangle {
+        x: root.cell * root.value + 1px;
+        y: 1px;
+        width: root.cell - 2px;
+        height: parent.height - 2px;
+        animate x { duration: Motion.moves ? 220ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1); }
+        background: @linear-gradient(180deg, #3a2a1a 0%, #2a2016 100%);
+        border-width: 1px;
+        border-color: Theme.brass.with-alpha(0.55);
+        Rectangle {
+            y: parent.height - 3px;
+            x: 4px;
+            width: parent.width - 8px;
+            height: 2px;
+            background: Theme.brass;
+        }
+    }
+    for o[i] in root.options: Rectangle {
+        x: root.cell * i;
+        width: root.cell;
+        height: root.height;
+        if i > 0 && i != root.value && i != root.value + 1: Rectangle {
+            x: 0;
+            y: 6px;
+            width: 1px;
+            height: parent.height - 12px;
+            background: Theme.line-hi;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 6px;
+            if root.icons.length > i: Icon {
+                y: (parent.height - self.height) / 2;
+                kind: root.icons[i];
+                size: 14px;
+                tint: i == root.value ? Theme.brass-text : seg-ta.has-hover ? Theme.text : Theme.muted;
+            }
+            Text {
+                text: o;
+                font-family: Theme.cond;
+                font-weight: 600;
+                font-size: 14px;
+                vertical-alignment: center;
+                color: i == root.value ? #fff3d6 : seg-ta.has-hover ? Theme.text : Theme.muted;
+            }
         }
         seg-ta := TouchArea {
             mouse-cursor: pointer;
@@ -150,82 +611,247 @@ export component Segmented inherits HorizontalLayout {
                 root.value = i;
                 root.changed(i);
             }
+            scroll-event(e) => {
+                root.go(e.delta-y > 0 || e.delta-x > 0 ? -1 : 1);
+                accept
+            }
         }
     }
 }
 
-// − değer + adımlayıcı.
-export component Stepper inherits HorizontalLayout {
-    in property <int> minimum: 0;
-    in property <int> maximum: 10;
+// Ok düğmeli seçici: ‹ değer ›. Oklar, tekerlek, değere tık (ileri) ve sağ
+// tık (geri) ile seçenekler arasında geçilir; altta konum noktaları.
+export component Cycler inherits Rectangle {
+    in property <[string]> options;
     in-out property <int> value;
-    spacing: 0px;
-    Btn {
-        text: "−";
-        width: 32px;
-        enabled: root.value > root.minimum;
-        clicked => { root.value = max(root.minimum, root.value - 1); }
+    in property <bool> wrap: true;
+    callback changed(int);
+    property <int> count: root.options.length;
+    property <bool> hl: body-ta.has-hover || left-ta.has-hover || right-ta.has-hover;
+    function go(d: int) {
+        let n = root.wrap ? Math.mod(root.value + d + root.count, root.count) : clamp(root.value + d, 0, root.count - 1);
+        if n != root.value {
+            root.value = n;
+            root.changed(n);
+        }
+    }
+    min-width: 170px;
+    height: 36px;
+    horizontal-stretch: 1;
+    border-width: 1px;
+    border-color: root.hl ? Theme.brass.with-alpha(0.8) : Theme.line-hi;
+    animate border-color { duration: Motion.fast; }
+    background: @linear-gradient(180deg, #12171c 0%, #1a2027 100%);
+
+    body-ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.go(-1);
+            }
+        }
+        clicked => { root.go(1); }
+        scroll-event(e) => {
+            root.go(e.delta-y > 0 || e.delta-x > 0 ? -1 : 1);
+            accept
+        }
     }
     Rectangle {
-        border-width: 1px;
-        border-color: Theme.line;
-        horizontal-stretch: 1;
-        Figure { text: root.value; font-size: 15px; }
+        x: 0;
+        width: 30px;
+        background: left-ta.has-hover ? #ffffff0c : transparent;
+        Icon { kind: 33; size: 14px; tint: left-ta.has-hover ? Theme.brass : Theme.muted; }
+        left-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.go(-1); }
+            scroll-event(e) => {
+                root.go(e.delta-y > 0 || e.delta-x > 0 ? -1 : 1);
+                accept
+            }
+        }
     }
-    Btn {
-        text: "+";
-        width: 32px;
-        enabled: root.value < root.maximum;
-        clicked => { root.value = min(root.maximum, root.value + 1); }
+    Rectangle {
+        x: parent.width - 30px;
+        width: 30px;
+        background: right-ta.has-hover ? #ffffff0c : transparent;
+        Icon { kind: 34; size: 14px; tint: right-ta.has-hover ? Theme.brass : Theme.muted; }
+        right-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.go(1); }
+            scroll-event(e) => {
+                root.go(e.delta-y > 0 || e.delta-x > 0 ? -1 : 1);
+                accept
+            }
+        }
+    }
+    Text {
+        y: 3px;
+        height: parent.height - 12px;
+        x: 30px;
+        width: parent.width - 60px;
+        text: root.count > 0 ? root.options[root.value] : "";
+        font-family: Theme.cond;
+        font-weight: 600;
+        font-size: 15px;
+        color: root.hl ? #fff3d6 : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    // Konum noktaları.
+    HorizontalLayout {
+        x: (parent.width - self.preferred-width) / 2;
+        y: parent.height - 8px;
+        width: self.preferred-width;
+        height: 3px;
+        spacing: 3px;
+        for o[i] in root.options: Rectangle {
+            width: i == root.value ? 14px : 6px;
+            animate width { duration: Motion.fast; }
+            background: i == root.value ? Theme.brass : Theme.line-hi;
+        }
     }
 }
 
-// Yatay ince çubuk gösterge.
+// − değer + adımlayıcı; tekerlek de değiştirir.
+export component Stepper inherits Rectangle {
+    in property <int> minimum: 0;
+    in property <int> maximum: 10;
+    in-out property <int> value;
+    callback changed(int);
+    property <bool> hl: body-ta.has-hover || dec-ta.has-hover || inc-ta.has-hover;
+    function go(d: int) {
+        let n = clamp(root.value + d, root.minimum, root.maximum);
+        if n != root.value {
+            root.value = n;
+            root.changed(n);
+        }
+    }
+    height: 36px;
+    min-width: 120px;
+    horizontal-stretch: 1;
+    border-width: 1px;
+    border-color: root.hl ? Theme.brass.with-alpha(0.8) : Theme.line-hi;
+    animate border-color { duration: Motion.fast; }
+    background: @linear-gradient(180deg, #12171c 0%, #1a2027 100%);
+    body-ta := TouchArea {
+        scroll-event(e) => {
+            root.go(e.delta-y > 0 || e.delta-x > 0 ? 1 : -1);
+            accept
+        }
+    }
+    Rectangle {
+        x: 0;
+        width: 32px;
+        background: dec-ta.has-hover && root.value > root.minimum ? #ffffff0c : transparent;
+        Text {
+            text: "−";
+            font-size: 18px;
+            color: root.value > root.minimum ? (dec-ta.has-hover ? Theme.brass : Theme.text) : Theme.faint;
+        }
+        dec-ta := TouchArea {
+            mouse-cursor: root.value > root.minimum ? pointer : default;
+            clicked => { root.go(-1); }
+            scroll-event(e) => {
+                root.go(e.delta-y > 0 || e.delta-x > 0 ? 1 : -1);
+                accept
+            }
+        }
+    }
+    Rectangle {
+        x: parent.width - 32px;
+        width: 32px;
+        background: inc-ta.has-hover && root.value < root.maximum ? #ffffff0c : transparent;
+        Text {
+            text: "+";
+            font-size: 18px;
+            color: root.value < root.maximum ? (inc-ta.has-hover ? Theme.brass : Theme.text) : Theme.faint;
+        }
+        inc-ta := TouchArea {
+            mouse-cursor: root.value < root.maximum ? pointer : default;
+            clicked => { root.go(1); }
+            scroll-event(e) => {
+                root.go(e.delta-y > 0 || e.delta-x > 0 ? 1 : -1);
+                accept
+            }
+        }
+    }
+    Rectangle { x: 32px; width: 1px; y: 7px; height: parent.height - 14px; background: Theme.line-hi; }
+    Rectangle { x: parent.width - 33px; width: 1px; y: 7px; height: parent.height - 14px; background: Theme.line-hi; }
+    Figure {
+        x: 32px;
+        width: parent.width - 64px;
+        text: root.value;
+        font-size: 16px;
+        horizontal-alignment: center;
+    }
+}
+
+// Yatay gösterge: içe gömük yuva, bölmeli dolgu.
 export component Meter inherits Rectangle {
     in property <float> value;
     in property <color> tint: Theme.text;
     in property <float> mark: -1;
-    height: 3px;
-    background: Theme.line;
+    height: 5px;
+    background: #0a0d10;
+    border-width: 1px;
+    border-color: #00000066;
     Rectangle {
-        x: 0;
-        width: parent.width * clamp(root.value, 0, 1);
-        background: root.tint;
-        animate width { duration: 200ms; }
+        x: 1px;
+        y: 1px;
+        height: parent.height - 2px;
+        width: (parent.width - 2px) * clamp(root.value, 0, 1);
+        background: @linear-gradient(180deg, root.tint.brighter(0.25) 0%, root.tint 100%);
+        animate width { duration: Motion.moves ? 260ms : 0ms; }
+    }
+    for f in [0.2, 0.4, 0.6, 0.8]: Rectangle {
+        x: parent.width * f;
+        width: 1px;
+        background: #0a0d10aa;
     }
     if root.mark >= 0: Rectangle {
-        x: parent.width * root.mark;
+        x: min(parent.width - 1px, parent.width * root.mark);
         y: -2px;
         width: 1px;
         height: parent.height + 4px;
-        background: Theme.muted;
+        background: Theme.brass;
     }
 }
 
-// Aç/kapa anahtarı: düz çerçeve, kayan kare düğme. Açıkken sinyal rengi.
+// Aç/kapa anahtarı: çelik yuva, kayan pirinç düğme; tekerlek de çevirir.
 export component Toggle inherits Rectangle {
     in-out property <bool> checked;
     callback toggled(bool);
-    width: 40px;
-    height: 22px;
+    function flip() {
+        root.checked = !root.checked;
+        root.toggled(root.checked);
+    }
+    width: 52px;
+    height: 24px;
     border-width: 1px;
     border-radius: 2px;
-    border-color: root.checked ? Theme.accent : ta.has-hover ? Theme.muted : Theme.line;
-    background: root.checked ? Theme.accent.with-alpha(0.18) : transparent;
-    animate background, border-color { duration: 120ms; }
+    border-color: root.checked ? Theme.brass : ta.has-hover ? Theme.muted : Theme.line-hi;
+    background: root.checked ? @linear-gradient(180deg, #3a2c18 0%, #2a2014 100%) : @linear-gradient(180deg, #12171c 0%, #1a2027 100%);
+    animate border-color { duration: Motion.fast; }
     Rectangle {
         x: root.checked ? parent.width - self.width - 3px : 3px;
         y: 3px;
-        width: 14px;
+        width: 20px;
         height: parent.height - 6px;
-        background: root.checked ? Theme.accent : Theme.muted;
-        animate x { duration: 140ms; }
+        background: root.checked ? @linear-gradient(180deg, #e3c06a 0%, #a8873e 100%) : @linear-gradient(180deg, #6b7278 0%, #4a5157 100%);
+        animate x { duration: Motion.moves ? 160ms : 0ms; easing: ease-out; }
+        Rectangle { x: 7px; width: 1px; height: 8px; background: #00000055; }
+        Rectangle { x: 10px; width: 1px; height: 8px; background: #00000055; }
+        Rectangle { x: 13px; width: 1px; height: 8px; background: #00000055; }
     }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => {
-            root.checked = !root.checked;
-            root.toggled(root.checked);
+        clicked => { root.flip(); }
+        scroll-event(e) => {
+            let want = e.delta-y < 0 || e.delta-x < 0;
+            if want != root.checked {
+                root.flip();
+            }
+            accept
         }
     }
 }
@@ -247,23 +873,37 @@ export component Slider inherits HorizontalLayout {
             root.changed(root.value);
         }
         Rectangle {
-            y: parent.height / 2 - 1px;
-            height: 2px;
-            background: Theme.line;
+            y: parent.height / 2 - 2px;
+            height: 4px;
+            background: #0a0d10;
+            border-width: 1px;
+            border-color: #00000066;
         }
         Rectangle {
             x: 0;
-            y: parent.height / 2 - 1px;
-            height: 2px;
+            y: parent.height / 2 - 2px;
+            height: 4px;
             width: parent.width * root.value;
-            background: Theme.accent;
+            background: @linear-gradient(90deg, Theme.brass-dim 0%, Theme.brass 100%);
+        }
+        for f in [0.25, 0.5, 0.75]: Rectangle {
+            x: parent.width * f;
+            y: parent.height / 2 + 5px;
+            width: 1px;
+            height: 4px;
+            background: Theme.faint;
         }
         Rectangle {
-            x: parent.width * root.value - 3px;
-            y: parent.height / 2 - 8px;
-            width: 6px;
-            height: 16px;
-            background: ta.pressed || ta.has-hover ? Theme.text : Theme.text.darker(0.1);
+            x: parent.width * root.value - 5px;
+            y: parent.height / 2 - 9px;
+            width: 10px;
+            height: 18px;
+            border-radius: 1px;
+            background: ta.pressed || ta.has-hover ? @linear-gradient(180deg, #f0d48a 0%, #b8954a 100%) : @linear-gradient(180deg, #d8b866 0%, #9c7d3c 100%);
+            border-width: 1px;
+            border-color: #00000088;
+            Rectangle { x: 3px; width: 1px; height: 8px; background: #00000055; }
+            Rectangle { x: 6px; width: 1px; height: 8px; background: #00000055; }
         }
         ta := TouchArea {
             mouse-cursor: pointer;

@@ -256,8 +256,30 @@ fn main() -> anyhow::Result<()> {
         }),
     ));
     shots.push((
+        "oyun-halka".into(),
+        Box::new(|h: &Hud| {
+            h.set_diplo_open(false);
+            h.set_req_visible(false);
+            h.set_econ_hover(false);
+            h.set_preview_show(false);
+            h.set_build_mode(0);
+            h.set_nukes(slint::ModelRc::default());
+            h.set_blasts(slint::ModelRc::default());
+            h.set_radial_open(true);
+            h.set_radial_x(760.0);
+            h.set_radial_y(420.0);
+            h.set_radial_title("Kuzey Birliği".into());
+            h.set_radial_color(slint::Color::from_rgb_u8(0xd0, 0x5a, 0x7a));
+            h.set_radial_codes(slint::ModelRc::new(slint::VecModel::from(vec![
+                100, 101, 5, 8, 9, 10,
+            ])));
+            h.set_radial_sel(1);
+        }),
+    ));
+    shots.push((
         "yardim".into(),
         Box::new(|h: &Hud| {
+            h.set_radial_open(false);
             h.set_diplo_open(false);
             h.set_req_visible(false);
             h.set_econ_hover(false);
@@ -268,8 +290,15 @@ fn main() -> anyhow::Result<()> {
     for (name, set) in shots {
         set(&hud);
         slint::platform::update_timers_and_animations();
+        // Koşullu öğeler ilk çizimde kurulur; giriş animasyonları ondan sonra başlar.
+        window.request_redraw();
+        let mut warm = vec![Rgb8Pixel::new(0, 0, 0); (w * h) as usize];
+        window.draw_if_needed(|r| {
+            r.render(&mut warm, w as usize);
+        });
+        slint::platform::update_timers_and_animations();
         // Geçiş animasyonları bitsin.
-        std::thread::sleep(std::time::Duration::from_millis(250));
+        std::thread::sleep(std::time::Duration::from_millis(1000));
         slint::platform::update_timers_and_animations();
         window.request_redraw();
         let mut buf = vec![Rgb8Pixel::new(0, 0, 0); (w * h) as usize];

@@ -52,10 +52,14 @@
 
 ## v0.6 — haritalar ve dağıtım
 
-- [ ] Menüden OpenFront harita paketi içe aktarma
-- [ ] Gerçek dünya paketlerini indirme ve önbellek
-- [ ] Harita küçük resmi ve önizleme
-- [ ] Flatpak/AppImage ve AUR paketi
+- [x] Menüden OpenFront harita paketi içe aktarma (klasör seçici, `H` arşivi)
+- [x] Gerçek dünya paketlerini indirme ve önbellek (OpenFront kataloğu, `$XDG_DATA_HOME/pbattle/maps`)
+- [x] Harita küçük resmi ve önizleme (oyun paletiyle `map16x.bin`'den; seçilen harita menüde)
+- [ ] AppImage (`packaging/appimage.sh`, glibc 2.36 kapsayıcısında)
+
+Sonraya: Flatpak ve AUR paketi; paketteki ulus adlarını ve başlangıç
+noktalarını yapay zekâ uluslarına vermek; 4096'dan geniş haritalar (ör.
+Amazon Nehri 5536 × 276).
 
 ## v0.7 — ses ve cila
 
