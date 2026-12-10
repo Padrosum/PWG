@@ -9,12 +9,12 @@ karşılıklarını listeler. Referanslar `openfrontio/OpenFrontIO` deposunun
 - Bütün oyun tek oyunculudur; "Bot" ve "Ulus" aynı yapay zekâyı farklı
   çarpanlarla kullanır.
 - Tren, MIRV, SAM ve nükleer silahlar henüz dışarıdadır. İttifak ve ticaret
-  gemileri Pbattle'a göre uyarlandı (aşağıda "Diplomasi" ve "Ekonomi").
+  gemileri PWG'ye göre uyarlandı (aşağıda "Diplomasi" ve "Ekonomi").
 - Sunucu/istemci ayrımı yoktur; niyet doğrudan `Game` çağrısıdır.
 
 ## Ordu
 
-| Kural | Pbattle | OpenFront kaynağı |
+| Kural | PWG | OpenFront kaynağı |
 |---|---|---|
 | Ordu üst sınırı | `2·(n^0.6·1000 + 50.000)`; Bot `/3`, Ulus zorluğa göre `×0.5/×0.75/×1` | `packages/engine-lib/src/configuration/Config.ts` `troopCap` |
 | Şehir bonusu | Şehir başına +250.000 | aynı dosya, `cityTroopIncrease` |
@@ -60,7 +60,7 @@ oluşturur.
 | Yapılar arası en az mesafe | 15 kare | — | `Config.structureMinDist` |
 
 Altın geliri: insan/ulus tick başına 100, bot 50, tamamlanmış liman başına +30;
-üst sınır 100.000.000 (`goldAdditionRate`). Pbattle bunlara toprak, maden, nehir
+üst sınır 100.000.000 (`goldAdditionRate`). PWG bunlara toprak, maden, nehir
 ve ticaret kalemlerini ekler (aşağıda "Ekonomi"). Yapılar ele geçirilince el
 değiştirir; inşaat hâlindeki yapı yıkılır ve sayaç iade edilir.
 
@@ -87,7 +87,7 @@ değiştirir; inşaat hâlindeki yapı yıkılır ve sayaç iade edilir.
   - 6+ batırma (**Seçkin ★★★**): +%60 can/hasar, +%30 hız, -%25 yükleme süresi, +%15 menzil
   - Ganimet: taşıma batırma +25.000, savaş gemisi batırma +75.000 altın.
 
-## Arazi, stratejik noktalar ve hedefli saldırı (Pbattle'ın kendi kuralları)
+## Arazi, stratejik noktalar ve hedefli saldırı (PWG'nin kendi kuralları)
 
 Bu bölümdeki kurallar OpenFront'ta yoktur; değerler `Rules` içinde ayarlanabilir
 ve eski kayıtlar varsayılanlarla açılır.
@@ -124,14 +124,14 @@ ve eski kayıtlar varsayılanlarla açılır.
 - **Kuşatılan kareler:** Üç yanı saldırganın olan cephe karesi kuyrukta öne alınır;
   dört yanı da aynı oyuncunun olan tek tarafsız kare kendiliğinden katılır. Asker
   biterken geride delik kalmaz.
-- **Ölçüm aracı:** `cargo run --release -p pbattle-core --example focus_lab -- <klasör> [real]`
+- **Ölçüm aracı:** `cargo run --release -p pwg-core --example focus_lab -- <klasör> [real]`
   odaklı/odaksız saldırıyı ova, düşman, geçit ve gerçek harita senaryolarında
   çalıştırıp tick başına ölçüm (`.tsv`) ve kare görüntüsü (`.ppm`) yazar.
 - **Öncelik zarı:** Cephe önceliğindeki zar sürekli değerlidir. Önceki tam sayı zar
   eşitlikleri kare numarasıyla bozuyor, her saldırıyı haritanın kuzeybatısına
   kaydırıyordu.
 
-## Nehirler, ikmal ve zorluk (Pbattle'ın kendi kuralları)
+## Nehirler, ikmal ve zorluk (PWG'nin kendi kuralları)
 
 - **Nehir üretimi:** Kara karelerinde 5. bit (sudaki okyanus biti) nehir
   işaretidir (`RIVER_BIT`); OpenFront harita biçimiyle çakışmaz. Bütün sulardan
@@ -158,7 +158,7 @@ ve eski kayıtlar varsayılanlarla açılır.
   şerit, aynı ordu): ikmalsiz cephe 199. sütuna varır, ikmalli 130'da tükenir,
   yol üstündeki kasabayla 166'ya uzanır.
 - **Zorluk:** Asker ve büyüme çarpanları çekirdekte (`Difficulty`), karar biçimi
-  `pbattle_ai::Profile`'da:
+  `pwg_ai::Profile`'da:
 
   | | Kolay | Normal | Zor | Acımasız |
   |---|---|---|---|---|
@@ -174,7 +174,7 @@ ve eski kayıtlar varsayılanlarla açılır.
   45 bin, normal 59 bin, zor 67 bin, acımasız 80 bin kare; boş duran insan
   yalnız acımasızda silinir.
 
-## Saldırı planları (Pbattle'ın kendi kuralları)
+## Saldırı planları (PWG'nin kendi kuralları)
 
 - **Yayıl:** eski davranış. Ordunun seçilen payı gider, cephe bütün sınırda
   ilerler, tıklanan kare odak olur. Aynı hedefe süren yayılmaya eklenir.
@@ -194,7 +194,7 @@ ve eski kayıtlar varsayılanlarla açılır.
 - Ölçüm (60×30 düz harita, yarıçap 5): tarafsız bölge 167 kare için ~3,5 bin,
   aynı bölge 20 bin askerli düşmanda ~17,9 bin asker.
 
-## Ekonomi (Pbattle'ın kendi kuralları)
+## Ekonomi (PWG'nin kendi kuralları)
 
 Gelir tick başına kalemlerin toplamıdır (`Game::income`, üst çubukta altının
 üstüne gelince saniyelik döküm):
@@ -226,7 +226,7 @@ Toprak kalemi büyümeyi ödüllendirir ama karekök yüzünden dev ülkeyi kaç
   bağlantısına göre), sefer başı ~5-6 bin altın; liman sahibi ulusların ticaret
   kalemi tick başına 20-225, yani taban gelirle aynı mertebede.
 
-## Diplomasi (OpenFront ittifak kuralları üstüne Pbattle'ın tutum sistemi)
+## Diplomasi (OpenFront ittifak kuralları üstüne PWG'nin tutum sistemi)
 
 - **Teklif:** `propose_alliance` 15 sn (`alliance_request_ticks` 150) bekler.
   Karşılıklı teklif hemen ittifak olur. Ret ya da cevapsızlık aynı ulusa 60 sn
@@ -249,7 +249,7 @@ Toprak kalemi büyümeyi ödüllendirir ama karekök yüzünden dev ülkeyi kaç
   hedefin gözünde -12, süren saldırı her saniye -1,2; ittifak kurulunca +18
   (uzatmada +6), müttefikler saniyede +0,2; ret -4. Her 5 sn'de %2 söner (yarı
   ömür ~3 dk). Sözle: Dostça ≥45, Ilımlı ≥12, Tarafsız, Soğuk, Düşmanca ≤-45.
-- **Yapay zekâ** (`pbattle_ai::diplomacy`, 3 sn'de bir, yalnız uluslar):
+- **Yapay zekâ** (`pwg_ai::diplomacy`, 3 sn'de bir, yalnız uluslar):
   - Teklif puanı: `tutum/100 + (güç oranı - 1)·0,25 [-0,25, 0,3] + ortak düşman
     0,3 - ona saldırıyorsam 0,35 - müttefik başına 0,15 - hain 0,6 - insana
     (1 - insan_ağırlığı) - önde gidene (pay - 0,45)·2 + uzatma 0,2`, ±0,15 zar;
@@ -267,7 +267,7 @@ Toprak kalemi büyümeyi ödüllendirir ama karekök yüzünden dev ülkeyi kaç
   - Ölçüm (8 dk, 3 tohum): 3-6 ittifak, 0-2 uzatma, Kolay ve Normal'de ihanet
     yok, Zor ve Acımasız'da 1-2 ihanet.
 
-## Stratejik silahlar (OpenFront temelli, Pbattle ölçeğinde)
+## Stratejik silahlar (OpenFront temelli, PWG ölçeğinde)
 
 | Yapı / silah | Fiyat | Not |
 |---|---|---|
@@ -299,7 +299,7 @@ Toprak kalemi büyümeyi ödüllendirir ama karekök yüzünden dev ülkeyi kaç
   patlaması kendi toprağına taşan hedefler seçilmez.
 - Yeni oyun ayarlarından kapatılabilir (`Rules::nukes`).
 
-## Takımlar ve ortak zafer (Pbattle'ın kendi kuralları)
+## Takımlar ve ortak zafer (PWG'nin kendi kuralları)
 
 - **Takım modu** (`Rules::teams` 2-4): insan 0. takımdadır, uluslar sırayla
   1, 2, ..., 0 takımlarına dağılır; kabileler takımsızdır. Takım arkadaşları
@@ -345,6 +345,6 @@ demektir; arayüz bunu bildirir. Renk paleti görünüştür, tekrara girmez.
 - Botlar da genişler; OpenFront'ta kabileler yalnızca tarafsıza saldırır.
 - Yapı seviyesi (şehir yükseltmesi) henüz yoktur.
 - Sıradağ üretimi, yükseklik avantajı, stratejik noktalar ve hedefli saldırı
-  Pbattle'a özgüdür (yukarıdaki bölüm).
+  PWG'ye özgüdür (yukarıdaki bölüm).
 - Oyuncu paletinde gri ton yoktur; dağ rengiyle karışıyordu.
 - Fallout, nükleer silahlar, ittifak ve diplomasi ticareti v0.3-v0.4'e ayrılmıştır.

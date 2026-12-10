@@ -1,12 +1,12 @@
 [workspace]
 resolver = "2"
 members = [
-  "crates/pbattle-map",
-  "crates/pbattle-core",
-  "crates/pbattle-ai",
-  "crates/pbattle-render",
-  "crates/pbattle-app",
-  "crates/pbattle-audio",
+  "crates/pwg-map",
+  "crates/pwg-core",
+  "crates/pwg-ai",
+  "crates/pwg-render",
+  "crates/pwg-app",
+  "crates/pwg-audio",
 ]
 
 [workspace.package]
@@ -29,11 +29,11 @@ wgpu = "30"
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "accessibility", "backend-winit", "renderer-femtovg-wgpu", "unstable-wgpu-30"] }
 slint-build = "1.19"
 
-pbattle-map = { path = "crates/pbattle-map" }
-pbattle-core = { path = "crates/pbattle-core" }
-pbattle-ai = { path = "crates/pbattle-ai" }
-pbattle-render = { path = "crates/pbattle-render" }
-pbattle-audio = { path = "crates/pbattle-audio" }
+pwg-map = { path = "crates/pwg-map" }
+pwg-core = { path = "crates/pwg-core" }
+pwg-ai = { path = "crates/pwg-ai" }
+pwg-render = { path = "crates/pwg-render" }
+pwg-audio = { path = "crates/pwg-audio" }
 
 [profile.release]
 lto = "fat"

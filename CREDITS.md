@@ -11,7 +11,7 @@
   `resources/maps/<ad>/` klasöründen `manifest.json`, `map.bin` ve
   `map16x.bin` dosyalarını oyuncu isteyince indirir. Bu varlıklar
   OpenFront Inc. ve katkıcılarınındır, CC BY-SA 4.0 ile lisanslıdır
-  (OpenFront `LICENSING.md`). Pbattle bunları depoda ya da pakette dağıtmaz;
+  (OpenFront `LICENSING.md`). PWG bunları depoda ya da pakette dağıtmaz;
   menüdeki önizleme satırı kaynağı ve lisansı gösterir.
 
 ## REA
@@ -27,18 +27,18 @@
 |---|---|
 | wgpu | MIT/Apache-2.0 |
 | Slint (`slint`, `slint-build`) | GPL-3.0 / Royalty-free |
-| Barlow, Barlow Condensed yazı tipleri | SIL OFL 1.1 (`crates/pbattle-app/ui/fonts/OFL.txt`) |
+| Barlow, Barlow Condensed yazı tipleri | SIL OFL 1.1 (`crates/pwg-app/ui/fonts/OFL.txt`) |
 | glam | MIT/Apache-2.0 |
 | serde, serde_json, ron | MIT/Apache-2.0 |
 | anyhow, thiserror, bytemuck | MIT/Apache-2.0 |
 
-## Pbattle
+## PWG
 
 Kaynak AGPL-3.0-or-later. Ağ üzerinden sunulan değiştirilmiş sürümlerde de
 kaynağın açılması gerekir.
 
 ## Müzik
 
-"Cephe Hattı" (`crates/pbattle-audio/src/compose.rs`) Pbattle için kodda
+"Cephe Hattı" (`crates/pwg-audio/src/compose.rs`) PWG için kodda
 bestelenip sentezlendi: örnek, kayıt ya da üçüncü taraf malzemesi yoktur.
 Projenin lisansını (AGPL-3.0-or-later) taşır.

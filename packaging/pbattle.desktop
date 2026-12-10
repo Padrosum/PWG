@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Pbattle
-Comment=Çevrimdışı bölge savaşı
-Exec=pbattle
-Icon=pbattle
-Terminal=false
-Categories=Game;StrategyGame;

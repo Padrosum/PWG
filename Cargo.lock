@@ -3474,75 +3474,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pbattle-ai"
-version = "0.7.0"
-dependencies = [
- "pbattle-core",
- "pbattle-map",
- "ron",
-]
-
-[[package]]
-name = "pbattle-app"
-version = "0.7.0"
-dependencies = [
- "anyhow",
- "glam",
- "pbattle-ai",
- "pbattle-audio",
- "pbattle-core",
- "pbattle-map",
- "pbattle-render",
- "png",
- "rfd",
- "ron",
- "serde",
- "serde_json",
- "slint",
- "slint-build",
-]
-
-[[package]]
-name = "pbattle-audio"
-version = "0.7.0"
-dependencies = [
- "rodio",
-]
-
-[[package]]
-name = "pbattle-core"
-version = "0.7.0"
-dependencies = [
- "pbattle-map",
- "ron",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "pbattle-map"
-version = "0.7.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "pbattle-render"
-version = "0.7.0"
-dependencies = [
- "bytemuck",
- "glam",
- "pbattle-ai",
- "pbattle-core",
- "pbattle-map",
- "png",
- "pollster 0.4.0",
- "wgpu",
-]
-
-[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3784,6 +3715,75 @@ dependencies = [
  "bitflags 2.13.2",
  "memchr",
  "unicase",
+]
+
+[[package]]
+name = "pwg-ai"
+version = "0.7.0"
+dependencies = [
+ "pwg-core",
+ "pwg-map",
+ "ron",
+]
+
+[[package]]
+name = "pwg-app"
+version = "0.7.0"
+dependencies = [
+ "anyhow",
+ "glam",
+ "png",
+ "pwg-ai",
+ "pwg-audio",
+ "pwg-core",
+ "pwg-map",
+ "pwg-render",
+ "rfd",
+ "ron",
+ "serde",
+ "serde_json",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "pwg-audio"
+version = "0.7.0"
+dependencies = [
+ "rodio",
+]
+
+[[package]]
+name = "pwg-core"
+version = "0.7.0"
+dependencies = [
+ "pwg-map",
+ "ron",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "pwg-map"
+version = "0.7.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "pwg-render"
+version = "0.7.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "png",
+ "pollster 0.4.0",
+ "pwg-ai",
+ "pwg-core",
+ "pwg-map",
+ "wgpu",
 ]
 
 [[package]]

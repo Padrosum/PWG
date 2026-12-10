@@ -1,4 +1,4 @@
-# Pbattle tasarım yönü: "Harekât masasında pafta"
+# PWG tasarım yönü: "Harekât masasında pafta"
 
 Arayüz işi önce bu dosyayı okur, sonra aşağıdaki süzgeci uygular.
 
@@ -25,7 +25,7 @@ Harita bilgidir, arayüz onun önüne geçmez.
 | Paneller düz, opak `#12161a`, 1 px kıl çizgi; gölge, gradyan, ışıma yok | Fiş kâğıdı düzdür; hiyerarşi çizgi ve aralıkla kurulur. |
 | Tek sinyal rengi: kırmızı turuncu `#e8572a` | Seçili durum, birincil eylem, hedef nişangâhı. Ekranın %5'inden azında. |
 | Etiketler cümle düzeninde, harf aralıksız, gövde yazısıyla 12 px | Aralıklı büyük harf etiket makine işinin en tanıdık izi. |
-| Büyük harf yalnız kelime işaretinde (`PBATTLE`) | Kelime işareti bir logodur, etiket değil. |
+| Büyük harf yalnız kelime işaretinde (`PWG`) | Kelime işareti bir logodur, etiket değil. |
 | Klavye kısayolu ince çerçeveli tuş kutusunda (`Key`) | Tuş bir nesnedir; düz metin "Q / E" okunmuyordu. |
 | Kartlarda üst başlık ("kicker") yok; başlık kendini söyler | Başlığın üstündeki küçük renkli etiket şablon izidir. |
 | Bildirimde yan renk şeridi yok, doğma şeridi tam dolgu değil | Kalın renk şeridi ve büyük vurgu alanı vurgu bütçesini harcar. |
@@ -74,7 +74,7 @@ Web sayfası kuralları (hero, bölüm aralığı, `vh`) oyun ekranına uygulanm
 Harita gölgelendiricisi pencere açmadan görülebilir:
 
 ```bash
-cargo run --release -p pbattle-render --example snapshot -- target/snap 2026 900
+cargo run --release -p pwg-render --example snapshot -- target/snap 2026 900
 ```
 
 `genel.png`, `dag.png`, `yakin.png`, `nehir.png`, `nehir-yakin.png` ve `cephe.png`
@@ -85,7 +85,7 @@ Arayüz de pencere açmadan, Slint'in yazılım çizicisiyle çizilebilir (harit
 olmadan):
 
 ```bash
-cargo run -p pbattle-app --example ui_snapshot -- target/ui
+cargo run -p pwg-app --example ui_snapshot -- target/ui
 ```
 
 Ana menüyü, ayarlar penceresinin dört sekmesini, yardım penceresini ve örnek

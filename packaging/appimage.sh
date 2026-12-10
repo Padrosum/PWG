@@ -1,5 +1,5 @@
 #!/bin/sh
-# Pbattle AppImage'ı: target/pbattle-<sürüm>-x86_64.AppImage
+# PWG AppImage'ı: target/pwg-<sürüm>-x86_64.AppImage
 #
 # İkili, eski bir glibc (Debian bookworm, 2.36) üstünde podman ya da docker
 # kapsayıcısında derlenir; böylece Arch'ta yapılan paket Ubuntu 24.04 ve
@@ -17,8 +17,8 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
 arch=x86_64
 image=docker.io/library/rust:1-slim-bookworm
 tools="$here/target/appimage-tools"
-appdir="$here/target/appimage/Pbattle.AppDir"
-out="$here/target/pbattle-$version-$arch.AppImage"
+appdir="$here/target/appimage/PWG.AppDir"
+out="$here/target/pwg-$version-$arch.AppImage"
 
 engine=
 if [ "${1:-}" != "--yerel" ]; then
@@ -35,20 +35,20 @@ if [ -n "$engine" ]; then
     # Ayrı hedef klasörü: yerel derlemenin önbelleğine karışmasın.
     "$engine" run --rm \
         -v "$here:/src:Z" \
-        -v pbattle-cargo-registry:/usr/local/cargo/registry \
+        -v pwg-cargo-registry:/usr/local/cargo/registry \
         -w /src \
         -e CARGO_TARGET_DIR=/src/target/appimage/build \
         "$image" sh -c '
             set -e
             apt-get update -qq
             apt-get install -y -qq --no-install-recommends pkg-config libasound2-dev libfontconfig1-dev >/dev/null
-            cargo build --release --locked -p pbattle-app
+            cargo build --release --locked -p pwg-app
         '
-    bin="$here/target/appimage/build/release/pbattle"
+    bin="$here/target/appimage/build/release/pwg"
 else
     echo "Derleme: yerel (glibc $(ldd --version | head -n1 | awk '{print $NF}'))"
-    cargo build --release --locked -p pbattle-app
-    bin="$here/target/release/pbattle"
+    cargo build --release --locked -p pwg-app
+    bin="$here/target/release/pwg"
 fi
 
 mkdir -p "$tools"
@@ -62,18 +62,18 @@ if [ ! -x "$tool" ]; then
 fi
 
 rm -rf "$appdir"
-install -Dm755 "$bin" "$appdir/usr/bin/pbattle"
-install -Dm644 packaging/pbattle.desktop "$appdir/usr/share/applications/pbattle.desktop"
-install -Dm644 packaging/pbattle.svg "$appdir/usr/share/icons/hicolor/scalable/apps/pbattle.svg"
-install -Dm644 LICENSE "$appdir/usr/share/doc/pbattle/LICENSE"
-install -Dm644 CREDITS.md "$appdir/usr/share/doc/pbattle/CREDITS.md"
-cp packaging/pbattle.desktop "$appdir/pbattle.desktop"
-cp packaging/pbattle.svg "$appdir/pbattle.svg"
-ln -s pbattle.svg "$appdir/.DirIcon"
+install -Dm755 "$bin" "$appdir/usr/bin/pwg"
+install -Dm644 packaging/pwg.desktop "$appdir/usr/share/applications/pwg.desktop"
+install -Dm644 packaging/pwg.svg "$appdir/usr/share/icons/hicolor/scalable/apps/pwg.svg"
+install -Dm644 LICENSE "$appdir/usr/share/doc/pwg/LICENSE"
+install -Dm644 CREDITS.md "$appdir/usr/share/doc/pwg/CREDITS.md"
+cp packaging/pwg.desktop "$appdir/pwg.desktop"
+cp packaging/pwg.svg "$appdir/pwg.svg"
+ln -s pwg.svg "$appdir/.DirIcon"
 cat > "$appdir/AppRun" <<'EOF'
 #!/bin/sh
 here=$(dirname "$(readlink -f "$0")")
-exec "$here/usr/bin/pbattle" "$@"
+exec "$here/usr/bin/pwg" "$@"
 EOF
 chmod 755 "$appdir/AppRun"
 

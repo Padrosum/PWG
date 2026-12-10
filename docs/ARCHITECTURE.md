@@ -1,21 +1,21 @@
 # Mimari
 
-Pbattle tek süreçli, çevrimdışı bir oyundur. Simülasyon çizimden ayrıdır ve
+PWG tek süreçli, çevrimdışı bir oyundur. Simülasyon çizimden ayrıdır ve
 sabit adımlarla ilerler.
 
 ```
-Slint olayları ──► pbattle-app ──► pbattle-ai (her tick)
+Slint olayları ──► pwg-app ──► pwg-ai (her tick)
                         │
-                        ├──► pbattle-core (tick, 100 ms)
-                        │        └── pbattle-map (arazi, SeaNav deniz A*'sı)
+                        ├──► pwg-core (tick, 100 ms)
+                        │        └── pwg-map (arazi, SeaNav deniz A*'sı)
                         │
-                        └──► pbattle-render (ekran dışı RGBA8 harita dokusu)
+                        └──► pwg-render (ekran dışı RGBA8 harita dokusu)
                                  └──► wgpu ──► Vulkan/GL
 ```
 
 ## İlkeler
 
-1. **Çekirdek çizimi bilmez.** `pbattle-core` yalnızca `pbattle-map`,
+1. **Çekirdek çizimi bilmez.** `pwg-core` yalnızca `pwg-map`,
    `serde` ve `thiserror` kullanır. Pencere, GPU, Slint yoktur.
 2. **Simülasyon deterministiktir.** Tüm rastgelelik `Pcg32` iledir; tohum
    kayda yazılır. Aynı tohum ve aynı girişler aynı durumu üretir (test:
@@ -38,7 +38,7 @@ Slint olayları ──► pbattle-app ──► pbattle-ai (her tick)
 - `Ship` & `Shell` — taşıma gemileri (çıkarma, köprübaşı, geri çekilme), savaş
   gemileri (devriye, hedef önleme, topçu menzili, onarım, gazilik) ve topçu
   mermileri.
-- `SeaNav` (`pbattle-map`) — su/kara bağlı bileşenleri, kıyı uzaklığı (derinlik),
+- `SeaNav` (`pwg-map`) — su/kara bağlı bileşenleri, kıyı uzaklığı (derinlik),
   4×4 kaba-ince deniz A*'sı ve görüş hattı kıyı yumuşatma. `Map` üzerinde
   `OnceLock<Arc<SeaNav>>` olarak tembel hesaplanır ve kayıtlara yazılmaz.
 
@@ -59,7 +59,7 @@ Simülasyon 10 Hz'dir. Görünüm katmanı hız çarpanına göre birden fazla t
 
 ## Arayüz
 
-Slint (`crates/pbattle-app/ui/app.slint`, `theme.slint`) pencereyi, "harekât
+Slint (`crates/pwg-app/ui/app.slint`, `theme.slint`) pencereyi, "harekât
 masası" panellerini, harita üstü etiket/yapı/gemi/mermi katmanlarını ve giriş
 olaylarını yönetir. Panel dışındaki tıklamalar ve tekerlek hareketleri
 `map-ta` üzerinden kameraya, gemi seçimine veya harita eylemlerine iletilir.
@@ -68,7 +68,7 @@ olaylarını yönetir. Panel dışındaki tıklamalar ve tekerlek hareketleri
 
 `Game` tümüyle `serde` ile RON'a yazılır: arazi, sahiplik, oyuncular, yapılar,
 saldırılar ve PRNG durumu. Varsayılan yol
-`$XDG_DATA_HOME/pbattle/save.ron` (yoksa `~/.local/share/pbattle/save.ron`).
+`$XDG_DATA_HOME/pwg/save.ron` (yoksa `~/.local/share/pwg/save.ron`).
 
 ## Başarım
 

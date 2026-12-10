@@ -1,0 +1,12 @@
+[package]
+name = "pwg-ai"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pwg-core.workspace = true
+
+[dev-dependencies]
+pwg-map.workspace = true
+ron.workspace = true

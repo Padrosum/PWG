@@ -9,7 +9,7 @@ verir.
 
 ## OpenFront harita paketleri
 
-Pbattle, OpenFront'un ikili harita biçimini okuyabilir. Biçim:
+PWG, OpenFront'un ikili harita biçimini okuyabilir. Biçim:
 
 - `manifest.json` → `map.width`, `map.height` (ayrıca `map16x`, `map4x`).
 - `map.bin` → genişlik × yükseklik bayt. Her bayt:
@@ -24,7 +24,7 @@ Pbattle, OpenFront'un ikili harita biçimini okuyabilir. Biçim:
 Kıyı bitleri yüklenirken yeniden hesaplanır.
 
 ```rust
-let map = pbattle_map::Map::openfront(std::path::Path::new("/yol/maps/world"))?;
+let map = pwg_map::Map::openfront(std::path::Path::new("/yol/maps/world"))?;
 ```
 
 Harita verisi telif hakkı nedeniyle depoda tutulmaz. OpenFront deposundan
@@ -41,18 +41,18 @@ CC BY-SA 4.0'tır.
 
 Arşiv penceresinin iki sekmesi var:
 
-- **Arşivim:** `$XDG_DATA_HOME/pbattle/maps/<kimlik>/` altındaki paketler
+- **Arşivim:** `$XDG_DATA_HOME/pwg/maps/<kimlik>/` altındaki paketler
   (`manifest.json`, `map.bin`, varsa `map16x.bin`). **Klasörden ekle**
   masaüstü klasör seçicisini (XDG portalı) açar; klasör önce okunabilirliği
   denetlenip arşive kopyalanır. Kimlik klasör adından türer (`Büyük Şehir`
   → `buyuk-sehir`), çakışırsa `-2`, `-3` eklenir.
 - **OpenFront:** depo içerik listesinden (GitHub API) haritalar. Liste
-  `$XDG_CACHE_HOME/pbattle/openfront/katalog.json` dosyasında yedi gün tutulur;
+  `$XDG_CACHE_HOME/pwg/openfront/katalog.json` dosyasında yedi gün tutulur;
   çevrimdışıyken eski liste kullanılır. Yalnız görünen sayfanın `manifest.json`
   ve `map16x.bin` dosyaları önbelleğe iner. Tıklanan harita arşive iner ve
   okunabildiği denetlenmeden arşive girmez (yarım indirme kalmaz).
 
-Küçük resimler `pbattle_map::thumbnail` ile oyundaki kuşak renkleri ve kaba
+Küçük resimler `pwg_map::thumbnail` ile oyundaki kuşak renkleri ve kaba
 kabartma gölgesiyle çizilir; OpenFront'un kendi `thumbnail.webp` dosyası
 kullanılmaz. Seçilen harita menüde büyük önizlemede açılır, altındaki satır
 adı, boyu, kaynağı ve lisansı gösterir.

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=PWG
+GenericName=Padros' War Game
+Comment=Padros' War Game: çevrimdışı bölge savaşı
+Exec=pwg
+Icon=pwg
+Terminal=false
+Categories=Game;StrategyGame;

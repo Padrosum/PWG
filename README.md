@@ -1,6 +1,6 @@
-# Pbattle
+# PWG: Padros' War Game
 
-**Yerel, çevrimdışı bölge savaşı.** [OpenFront.io](https://github.com/openfrontio/OpenFrontIO)
+**Yerel, çevrimdışı bölge savaşı.** Eski adı Pbattle. [OpenFront.io](https://github.com/openfrontio/OpenFrontIO)
 kurallarının Rust ve wgpu ile yazılmış, hesap ya da sunucu istemeyen bir
 yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönetir.
 
@@ -50,7 +50,7 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
   19 efekt: saldırı emri, inşa, gemi, füze, önleme, patlama, nokta kazanma ve
   kaybetme, ittifak, ihanet, ticaret, zafer. Haritadaki olay ekranın hangi
   yanındaysa oradan, ekran dışındaysa kısık duyulur. Dinlemek için:
-  `cargo run --release -p pbattle-audio --example sfx_wav -- efektler.wav`.
+  `cargo run --release -p pwg-audio --example sfx_wav -- efektler.wav`.
 - **Harita arşivi:** menüde `H` ya da **Arşiv**. OpenFront'un 150'yi aşkın
   gerçek dünya haritası küçük resimleriyle listelenir, tıklayınca arşive iner;
   `manifest.json` ve `map.bin` içeren bir klasör de eklenebilir. Seçilen harita
@@ -65,7 +65,7 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
 - **Ayarlar:** müzik ve düzeyi; kabartma, ülke rengi, eş yükselti, nehir, ızgara,
   ad ve işaret görünürlüğü, tam ekran; otomatik kayıt, başlangıç saldırı gücü;
   yeni oyun için nehir yoğunluğu, ikmal menzili, nokta sayısı, zafer eşiği.
-  `~/.config/pbattle/settings.ron` dosyasında saklanır.
+  `~/.config/pwg/settings.ron` dosyasında saklanır.
 - **Saldırı planları:** yayıl (eski), hücum (dar koridorla hedefe yüklenir, alınca
   durur) ve bölge (tıklanan çevreyi alır, durur, artan asker döner). Gereken asker
   oyunun kopyasında prova edilerek hesaplanır; fare hedefte durunca görünür.
@@ -78,7 +78,7 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
   gemi seçimi/rota göstergesi, doğma seçimi, kayıt.
 - **Müzik:** kodda bestelenmiş, telifsiz "Cephe Hattı" (Re minör, 84 BPM,
   ~91 sn dikişsiz döngü): yaylı ostinato, timpani, trampet marşı, fifre.
-  `cargo run --release -p pbattle-audio --example music_wav -- dosya.wav` ile
+  `cargo run --release -p pwg-audio --example music_wav -- dosya.wav` ile
   WAV olarak da yazılır.
 - **Yerel Linux uygulaması:** Wayland/X11, Vulkan (GL yedeği), tek ikili.
 
@@ -102,8 +102,8 @@ Gerekenler: Rust 1.92+, Vulkan sürücüsü, Wayland veya X11 geliştirme
 başlıkları.
 
 ```bash
-cargo build --release -p pbattle-app
-./target/release/pbattle
+cargo build --release -p pwg-app
+./target/release/pwg
 ```
 
 Arch Linux için:
@@ -118,7 +118,7 @@ ve X11 başlıkları gerekir.
 ### Kurulum
 
 ```bash
-./install.sh            # ~/.local/bin/pbattle + masaüstü girdisi ve simge
+./install.sh            # ~/.local/bin/pwg + masaüstü girdisi ve simge
 ./install.sh --system   # /usr/local (sudo)
 ```
 
@@ -129,7 +129,7 @@ ve X11 başlıkları gerekir.
 ./packaging/appimage.sh --yerel  # kapsayıcısız, bu makinenin glibc'siyle
 ```
 
-Çıktı `target/pbattle-<sürüm>-x86_64.AppImage`. Kapsayıcıda derlenen paket
+Çıktı `target/pwg-<sürüm>-x86_64.AppImage`. Kapsayıcıda derlenen paket
 glibc 2.36 ve üstünü ister (Debian 12, Ubuntu 23.04+, Fedora 37+). Vulkan,
 Wayland/X11, ALSA ve fontconfig sistemden gelir. Harita indirmek için `curl`
 gerekir.
@@ -137,14 +137,14 @@ gerekir.
 ### Komut satırı seçenekleri
 
 ```bash
-pbattle                        # Ana menüyle başlat
-pbattle --map /yol/maps/world  # OpenFront harita paketiyle başlat
-pbattle --load kayit.ron       # Belirli bir kayıt dosyasını doğrudan aç
-pbattle --auto                 # Hızlı başlangıç (otomatik doğma)
-pbattle --replay tekrar.ron    # Bir tekrar dosyasını izle
+pwg                        # Ana menüyle başlat
+pwg --map /yol/maps/world  # OpenFront harita paketiyle başlat
+pwg --load kayit.ron       # Belirli bir kayıt dosyasını doğrudan aç
+pwg --auto                 # Hızlı başlangıç (otomatik doğma)
+pwg --replay tekrar.ron    # Bir tekrar dosyasını izle
 ```
 
-Her oyunun tekrarı `$XDG_DATA_HOME/pbattle/last-replay.ron` dosyasına yazılır
+Her oyunun tekrarı `$XDG_DATA_HOME/pwg/last-replay.ron` dosyasına yazılır
 (ana menüye dönünce ya da çıkınca); menüdeki "Son oyunu izle" onu oynatır.
 Kayıt alınırken tekrar da yanına yazılır, yüklenen oyun kaydı sürdürür.
 
@@ -171,7 +171,7 @@ Doğmak için haritada bir kara parçasına tıkla. Doğduktan sonra:
 | `F1` | Yardım |
 | `F5` / `F9` | Kaydet / yükle |
 | `F11` | Tam ekran |
-| `M` | Müziği aç/kapat (`PBATTLE_MUTE=1` tamamen kapatır) |
+| `M` | Müziği aç/kapat (`PWG_MUTE=1` tamamen kapatır) |
 | `O` | Ayarlar |
 | `Y` `U` `B` | Saldırı planı: yayıl, hücum, bölge (`B` yeniden: bölge boyu) |
 
@@ -212,11 +212,11 @@ yaklaştıkça yavaşlar.
 
 | Yol | İçerik |
 |---|---|
-| `crates/pbattle-map` | Arazi, prosedürel üretim, deniz A*'sı ve bileşenler, OpenFront `.bin` okuyucu |
-| `crates/pbattle-core` | Deterministik simülasyon: sahiplik, ordu, saldırı, yapı, gemi ve topçu |
-| `crates/pbattle-ai` | Ulus/kabile kara, deniz ve diplomasi davranışı |
-| `crates/pbattle-render` | wgpu harita çizimi, kamera, küçük harita |
-| `crates/pbattle-app` | Slint arayüzü, olay döngüsü, gemi seçimi, kayıt ve harita arşivi |
+| `crates/pwg-map` | Arazi, prosedürel üretim, deniz A*'sı ve bileşenler, OpenFront `.bin` okuyucu |
+| `crates/pwg-core` | Deterministik simülasyon: sahiplik, ordu, saldırı, yapı, gemi ve topçu |
+| `crates/pwg-ai` | Ulus/kabile kara, deniz ve diplomasi davranışı |
+| `crates/pwg-render` | wgpu harita çizimi, kamera, küçük harita |
+| `crates/pwg-app` | Slint arayüzü, olay döngüsü, gemi seçimi, kayıt ve harita arşivi |
 | `docs/` | Mimari, kurallar, harita biçimi |
 
 Mimari ve veri akışı: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -234,7 +234,7 @@ gemisi gaziliği, ittifak/ihanet/bağış/ambargo, ticaret gemileri ve abluka,
 takımlar ve ortak zafer, silo/SAM/atom/hidrojen/MIRV ve serpinti, elenme, zafer ve aynı tohumun aynı durumu üretmesini kapsar.
 
 Diplomasi ve ekonomi ölçümü (olay sayıları, gelir kalemleri):
-`cargo run --release -p pbattle-ai --example diplo_lab -- <tohum> <dakika> <zorluk 0-3> [takım 0-4] [genişlik]`
+`cargo run --release -p pwg-ai --example diplo_lab -- <tohum> <dakika> <zorluk 0-3> [takım 0-4] [genişlik]`
 (nükleer fırlatma, önleme ve isabetleri de sayar).
 
 ## Destek ol
