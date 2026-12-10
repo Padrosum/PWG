@@ -161,14 +161,15 @@ fn harder_difficulty_plays_harder() {
 #[test]
 fn nations_ally_and_trade() {
     use pbattle_core::{Difficulty, DiploEvent};
-    // Zor: ihanet de görülebilsin. Tohum ölçümde (diplo_lab 23 8 2) ittifak,
-    // ihanet ve 70+ ticaret seferi verdi; burada daha kısa koşulur.
-    let map = Map::generate(23, 512, 320, 0.42).unwrap();
+    // Zor: ihanet de görülebilsin. Yapı yeri seçimi değişince (kısmi karıştırma)
+    // oyunlar ayrıştı: 20-29 tohumlarında ticaret toplamı 97'den 148'e çıktı
+    // ama 23 tek başına 1'e düştü (`examples/trade_seeds`). 25 en zengini.
+    let map = Map::generate(25, 512, 320, 0.42).unwrap();
     let rules = Rules {
         difficulty: Difficulty::Hard,
         ..Rules::default()
     };
-    let mut g = Game::new(map, "Oyuncu".into(), 8, 3, rules, 23);
+    let mut g = Game::new(map, "Oyuncu".into(), 8, 3, rules, 25);
     let t = g.random_land_tile();
     g.spawn_human(t).unwrap();
     let (mut formed, mut trades) = (0, 0);

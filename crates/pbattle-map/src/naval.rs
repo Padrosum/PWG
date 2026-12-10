@@ -27,7 +27,31 @@ pub struct SeaNav {
     dist_to_land: Vec<u8>,
     /// Gezilebilir suya komşu sahiplenilebilir kıyı kareleri.
     shore_tiles: Vec<u32>,
+    /// Kaba ızgara (COARSE × COARSE hücre): hücredeki en derin su karesi
+    /// (`u32::MAX` = su yok) ve derinliği. Bileşen gözetmez; kaba aramada
+    /// temsilcinin bileşeni uymazsa hücre yerinde yeniden taranır.
+    coarse_rep: Vec<u32>,
+    coarse_depth: Vec<u8>,
+    /// Hücre temsilcisinden komşu hücrenin temsilcisine, iki hücrenin
+    /// kapladığı alan içinde su yolu var mı (bit i = `COARSE_DIRS[i]`).
+    /// Yalnız aynı bileşenden bakılınca bitişik sayılmak yetmez: arada bir
+    /// kıstak varsa ince arama büyük bir dolambaç ister.
+    coarse_link: Vec<u8>,
 }
+
+const COARSE_DIRS: [(i32, i32, u32); 8] = [
+    (1, 0, 10),
+    (-1, 0, 10),
+    (0, 1, 10),
+    (0, -1, 10),
+    (1, 1, 14),
+    (1, -1, 14),
+    (-1, 1, 14),
+    (-1, -1, 14),
+];
+
+/// Kaba deniz aramasının hücre kenarı (kare).
+const COARSE: u32 = 4;
 
 impl SeaNav {
     pub fn build(map: &Map) -> Self {
@@ -137,7 +161,7 @@ impl SeaNav {
             }
         }
 
-        Self {
+        let mut nav = Self {
             width,
             height,
             water_comp,
@@ -146,7 +170,117 @@ impl SeaNav {
             land_comp_size,
             dist_to_land,
             shore_tiles,
+            coarse_rep: Vec::new(),
+            coarse_depth: Vec::new(),
+            coarse_link: Vec::new(),
+        };
+        let cw = width.div_ceil(COARSE);
+        let ch = height.div_ceil(COARSE);
+        let mut reps = Vec::with_capacity((cw * ch) as usize);
+        for cy in 0..ch {
+            for cx in 0..cw {
+                reps.push(nav.cell_rep(map, cx, cy, None));
+            }
         }
+        (nav.coarse_rep, nav.coarse_depth) = reps.into_iter().unzip();
+        let mut links = vec![0u8; nav.coarse_rep.len()];
+        for cy in 0..ch {
+            for cx in 0..cw {
+                let ci = (cy * cw + cx) as usize;
+                let a = nav.coarse_rep[ci];
+                if a == u32::MAX {
+                    continue;
+                }
+                // Bağlantı simetrik: yalnız ileri yönler sınanır, karşı yön
+                // aynı bitle işaretlenir (bit, karşı yönün biti).
+                for (bit, back) in [(0usize, 1usize), (2, 3), (4, 7), (6, 5)] {
+                    let (dx, dy, _) = COARSE_DIRS[bit];
+                    let (nx, ny) = (cx as i32 + dx, cy as i32 + dy);
+                    if nx < 0 || ny < 0 || nx >= cw as i32 || ny >= ch as i32 {
+                        continue;
+                    }
+                    let ni = (ny as u32 * cw + nx as u32) as usize;
+                    let b = nav.coarse_rep[ni];
+                    if b != u32::MAX && nav.local_link(map, a, b) {
+                        links[ci] |= 1 << bit;
+                        links[ni] |= 1 << back;
+                    }
+                }
+            }
+        }
+        nav.coarse_link = links;
+        nav
+    }
+
+    /// İki kaba hücre temsilcisi, iki hücrenin kapladığı dikdörtgen içinde
+    /// 4 komşulu su yoluyla bağlı mı (ince A*'nın hamle kuralıyla aynı).
+    fn local_link(&self, map: &Map, a: u32, b: u32) -> bool {
+        if self.water_comp[a as usize] != self.water_comp[b as usize] {
+            return false;
+        }
+        let (ax, ay, bx, by) = (map.x(a), map.y(a), map.x(b), map.y(b));
+        let x0 = (ax.min(bx) / COARSE) * COARSE;
+        let y0 = (ay.min(by) / COARSE) * COARSE;
+        let x1 = ((ax.max(bx) / COARSE + 1) * COARSE).min(self.width);
+        let y1 = ((ay.max(by) / COARSE + 1) * COARSE).min(self.height);
+        let w = (x1 - x0) as usize;
+        let mut seen = [false; (2 * COARSE * 2 * COARSE) as usize];
+        let mut stack = [0u32; (2 * COARSE * 2 * COARSE) as usize];
+        let mut top = 0;
+        let local = |t: u32| ((map.y(t) - y0) as usize) * w + (map.x(t) - x0) as usize;
+        seen[local(a)] = true;
+        stack[0] = a;
+        top += 1;
+        while top > 0 {
+            top -= 1;
+            let t = stack[top];
+            if t == b {
+                return true;
+            }
+            let (x, y) = (map.x(t), map.y(t));
+            let near = [
+                (x > x0).then(|| t - 1),
+                (x + 1 < x1).then(|| t + 1),
+                (y > y0).then(|| t - self.width),
+                (y + 1 < y1).then(|| t + self.width),
+            ];
+            for n in near.into_iter().flatten() {
+                let l = local(n);
+                if !seen[l] && map.is_water(n) {
+                    seen[l] = true;
+                    stack[top] = n;
+                    top += 1;
+                }
+            }
+        }
+        false
+    }
+
+    /// Kaba hücredeki en derin su karesi; `comp` verilirse yalnız o bileşen.
+    /// Eşitlikte tarama sırasında ilk kare kazanır.
+    fn cell_rep(&self, map: &Map, cx: u32, cy: u32, comp: Option<u32>) -> (u32, u8) {
+        let (x0, y0) = (cx * COARSE, cy * COARSE);
+        let (x1, y1) = (
+            (x0 + COARSE).min(self.width),
+            (y0 + COARSE).min(self.height),
+        );
+        let mut best_t = u32::MAX;
+        let mut best_d = 0u8;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let t = map.idx(x, y);
+                let c = self.water_comp[t as usize];
+                if c == u32::MAX || comp.is_some_and(|k| k != c) {
+                    continue;
+                }
+                let d = self.dist_to_land[t as usize];
+                if best_t == u32::MAX || d > best_d {
+                    best_t = t;
+                    best_d = d;
+                }
+            }
+        }
+        (best_t, best_d)
     }
 
     pub fn water_component(&self, tile: u32) -> Option<u32> {
@@ -355,40 +489,27 @@ impl SeaNav {
     /// Büyük haritalarda önce 4×4 kaba ızgarada A* arar, sonra parçaları ince
     /// görüş hattı veya kısa A* ile birleştirir.
     fn find_coarse_then_fine(&self, map: &Map, start: u32, goal: u32) -> Option<Vec<u32>> {
-        const STEP: u32 = 4;
+        const STEP: u32 = COARSE;
         let comp = self.water_component(start)?;
         let cw = self.width.div_ceil(STEP);
         let ch = self.height.div_ceil(STEP);
-        let clen = (cw * ch) as usize;
 
-        // Her kaba hücre için en derin su karesini seç.
-        let mut rep = vec![u32::MAX; clen];
-        let mut rep_depth = vec![0u8; clen];
-        for cy in 0..ch {
-            let y0 = cy * STEP;
-            let y1 = (y0 + STEP).min(self.height);
-            for cx in 0..cw {
-                let x0 = cx * STEP;
-                let x1 = (x0 + STEP).min(self.width);
-                let mut best_t = u32::MAX;
-                let mut best_d = 0u8;
-                for y in y0..y1 {
-                    for x in x0..x1 {
-                        let t = map.idx(x, y);
-                        if self.water_comp[t as usize] == comp {
-                            let d = self.dist_to_land[t as usize];
-                            if best_t == u32::MAX || d > best_d {
-                                best_t = t;
-                                best_d = d;
-                            }
-                        }
-                    }
-                }
-                let ci = (cy * cw + cx) as usize;
-                rep[ci] = best_t;
-                rep_depth[ci] = best_d;
+        // Her kaba hücre için bu bileşendeki en derin su karesi. Önceden
+        // hesaplanmış temsilci bu bileşendeyse aynı kare olur (bkz.
+        // `cell_rep`); değilse hücrenin 16 karesi yeniden taranır.
+        let mut rep = self.coarse_rep.clone();
+        let mut rep_depth = self.coarse_depth.clone();
+        // Temsilcisi yeniden seçilen hücrelerin bağlantısı yerinde sınanır.
+        let mut own = vec![false; rep.len()];
+        for ci in 0..rep.len() {
+            let t = rep[ci];
+            if t != u32::MAX && self.water_comp[t as usize] != comp {
+                let (cx, cy) = (ci as u32 % cw, ci as u32 / cw);
+                (rep[ci], rep_depth[ci]) = self.cell_rep(map, cx, cy, Some(comp));
+                own[ci] = true;
             }
         }
+        let clen = rep.len();
 
         let sc = ((map.y(start) / STEP) * cw + (map.x(start) / STEP)) as usize;
         let gc = ((map.y(goal) / STEP) * cw + (map.x(goal) / STEP)) as usize;
@@ -405,17 +526,6 @@ impl SeaNav {
         let h0 = octile((sc as u32 % cw) as i32, (sc as u32 / cw) as i32, gx, gy);
         open.push(Reverse((h0, h0, sc)));
 
-        const DIRS: [(i32, i32, u32); 8] = [
-            (1, 0, 10),
-            (-1, 0, 10),
-            (0, 1, 10),
-            (0, -1, 10),
-            (1, 1, 14),
-            (1, -1, 14),
-            (-1, 1, 14),
-            (-1, -1, 14),
-        ];
-
         let mut found = false;
         while let Some(Reverse((f, h, cur))) = open.pop() {
             if cur == gc {
@@ -428,7 +538,7 @@ impl SeaNav {
             let cx = (cur as u32 % cw) as i32;
             let cy = (cur as u32 / cw) as i32;
             let cur_g = g_score[cur];
-            for &(dx, dy, step_cost) in &DIRS {
+            for (bit, &(dx, dy, step_cost)) in COARSE_DIRS.iter().enumerate() {
                 let nx = cx + dx;
                 let ny = cy + dy;
                 if nx < 0 || ny < 0 || nx >= cw as i32 || ny >= ch as i32 {
@@ -438,12 +548,13 @@ impl SeaNav {
                 if rep[ni] == u32::MAX {
                     continue;
                 }
-                if dx != 0 && dy != 0 {
-                    let ax = (cy as u32 * cw + nx as u32) as usize;
-                    let ay = (ny as u32 * cw + cx as u32) as usize;
-                    if rep[ax] == u32::MAX || rep[ay] == u32::MAX {
-                        continue;
-                    }
+                let linked = if own[cur] || own[ni] {
+                    self.local_link(map, rep[cur], rep[ni])
+                } else {
+                    self.coarse_link[cur] & (1 << bit) != 0
+                };
+                if !linked {
+                    continue;
                 }
                 let coast_pen = match rep_depth[ni] {
                     0..=1 => 14,

@@ -73,5 +73,10 @@ Amazon Nehri 5536 × 276).
 ## v1.0
 
 - [ ] Denge geçişi ve performans bütçesi (2M karede 60 FPS)
+  - [x] Simülasyon ölçümü (`cargo run --release -p pbattle-ai --example perf`): 2048 × 1024, 23 ulus, 8 kabile, 5 dk. Ortalama 0,44 ms/tick, p99 2,1 ms, en kötü 4,8 ms (önce 1,35 / 25,9 / 51,6 ms)
+  - [x] Deniz yolu: kaba ızgara önceden hesaplanır ve kıstakları tanır; aynı sudaki rotalar artık bulunur (2000 rastgele rotada 269 kayıp düzeldi)
+  - [x] Yapı yeri seçiminde kısmi karıştırma; deniz bilgisi oyun kurulurken hazırlanır
+  - [ ] Çizim tarafı: büyük haritada kare süresi ölçümü
+  - [ ] Denge geçişi
 - [ ] Erişilebilirlik ve yerelleştirme altyapısı
 - [ ] Paketlenmiş sürüm, imzalı etiketler

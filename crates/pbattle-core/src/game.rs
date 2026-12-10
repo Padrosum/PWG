@@ -213,6 +213,9 @@ impl Game {
         rules: Rules,
         seed: u64,
     ) -> Self {
+        // Deniz bilgisi tembel kurulur; büyük haritada ~100 ms sürer. Oyunun
+        // ortasında (ilk gemi ya da doğma sonu) takılmasın diye şimdi kurulur.
+        let _ = map.sea_nav();
         // Geçilmez kayalar sahiplenilemez.
         let mut owned_land = 0;
         for i in 0..map.len() as u32 {
@@ -1439,7 +1442,8 @@ impl Game {
         } else {
             self.tiles_of(player).collect()
         };
-        self.rng.shuffle(&mut candidates);
+        // Büyük ülkede yüz binlerce kare olabilir: yalnız 400'ü seçilir.
+        self.rng.sample_front(&mut candidates, 400);
         candidates.truncate(400);
         for t in candidates {
             if self.unit_at_tile(t) || self.site_at(t).is_some() {

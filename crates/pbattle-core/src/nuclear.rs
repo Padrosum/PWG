@@ -370,17 +370,20 @@ impl Game {
         };
         let (cx, cy) = (self.map.x(n.target) as i64, self.map.y(n.target) as i64);
         let r = self.rules.mirv_spread as i64;
-        let mut tiles: Vec<u32> = self
-            .tiles_of(victim)
-            .filter(|&t| {
-                let dx = self.map.x(t) as i64 - cx;
-                let dy = self.map.y(t) as i64 - cy;
-                dx * dx + dy * dy <= r * r
-            })
-            .collect();
-        tiles.sort_unstable();
-        self.rng.shuffle(&mut tiles);
+        // Yalnız patlama çemberini çevreleyen kutu taranır (bütün harita değil).
+        let (w, h) = (self.map.width() as i64, self.map.height() as i64);
+        let mut tiles: Vec<u32> = Vec::new();
+        for y in (cy - r).max(0)..=(cy + r).min(h - 1) {
+            for x in (cx - r).max(0)..=(cx + r).min(w - 1) {
+                let (dx, dy) = (x - cx, y - cy);
+                let t = self.map.idx(x as u32, y as u32);
+                if dx * dx + dy * dy <= r * r && self.owner_at(t) == Some(victim) {
+                    tiles.push(t);
+                }
+            }
+        }
         let count = (self.player(victim).map_or(0, |p| p.tiles) / 150).clamp(16, 80) as usize;
+        self.rng.sample_front(&mut tiles, count);
         let mut out = Vec::new();
         for &t in tiles.iter().take(count) {
             let jitter = self.rng.below(12);

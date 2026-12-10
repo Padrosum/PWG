@@ -38,6 +38,18 @@ impl Pcg32 {
         }
     }
 
+    /// Yalnız ilk `k` öğeyi rastgele seçer (kısmi Fisher-Yates): baştaki `k`
+    /// öğe bütün dilimden eşit olasılıkla seçilmiş olur, geri kalanın sırası
+    /// belirsizdir. Büyük listede yalnız baştan birkaç öğe gerekiyorsa
+    /// `shuffle`'dan çok daha ucuz.
+    pub fn sample_front<T>(&mut self, items: &mut [T], k: usize) {
+        let n = items.len();
+        for i in 0..k.min(n.saturating_sub(1)) {
+            let j = i + self.below((n - i) as u32) as usize;
+            items.swap(i, j);
+        }
+    }
+
     pub fn shuffle<T>(&mut self, items: &mut [T]) {
         for i in (1..items.len()).rev() {
             let j = self.below(i as u32 + 1) as usize;
@@ -57,6 +69,24 @@ mod tests {
         for _ in 0..100 {
             assert_eq!(a.next_u32(), b.next_u32());
         }
+    }
+
+    #[test]
+    fn sample_front_is_a_permutation_and_spreads() {
+        let mut r = Pcg32::new(5);
+        let mut hits = [0u32; 10];
+        for _ in 0..5_000 {
+            let mut v: Vec<u32> = (0..10).collect();
+            r.sample_front(&mut v, 3);
+            let mut s = v.clone();
+            s.sort_unstable();
+            assert_eq!(s, (0..10).collect::<Vec<_>>());
+            for &x in &v[..3] {
+                hits[x as usize] += 1;
+            }
+        }
+        // Her öğe başa yaklaşık 1500 kez gelmeli.
+        assert!(hits.iter().all(|&h| (1300..1700).contains(&h)), "{hits:?}");
     }
 
     #[test]
