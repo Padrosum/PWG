@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use glam::Vec2;
+use pbattle_audio::Cue;
 use pbattle_core::{
     ActionError, Buildable, Difficulty, DiploEvent, Game, GamePhase, NukeKind, Plan, PlanEstimate,
     PlayerId, Rules, Ship, SiteKind, UnitKind,
@@ -133,6 +134,10 @@ struct State {
     scale: f32,
     /// Arka plan müziği; ses aygıtı yoksa `None`.
     music: Option<pbattle_audio::Music>,
+    /// Ses efektleri; müzikle aynı aygıta bağlı.
+    sfx: Option<pbattle_audio::Sfx>,
+    /// Bu karede çalınacak efektler ve (varsa) haritadaki kareleri.
+    cues: Vec<(Cue, Option<u32>)>,
     /// Son patlamalar (halka çizimi için).
     blasts: Vec<Blast>,
     /// Serpinti dokusunu yeniden yükle; son yüklemede serpinti var mıydı.
@@ -213,6 +218,8 @@ impl State {
             outcome_shown: false,
             scale: 1.0,
             music: None,
+            sfx: None,
+            cues: Vec::new(),
             blasts: Vec::new(),
             fallout_dirty: true,
             fallout_shown: false,
@@ -332,6 +339,29 @@ impl State {
         hud.set_pause_menu(false);
         hud.set_help(false);
         hud.set_screen(1);
+    }
+
+    /// Bekleyen efektleri çalar. Haritadaki olay ekranın hangi yanındaysa
+    /// oradan duyulur; ekran dışındaysa uzaklıkla kısılır.
+    fn flush_cues(&mut self) {
+        let cues = std::mem::take(&mut self.cues);
+        let Some(fx) = self.sfx.as_mut() else { return };
+        for (cue, tile) in cues {
+            let (pan, gain) = match (tile, self.game.as_ref()) {
+                (Some(t), Some(g)) if (t as usize) < g.map.len() => {
+                    let w = Vec2::new(g.map.x(t) as f32 + 0.5, g.map.y(t) as f32 + 0.5);
+                    let vp = self.camera.viewport.max(Vec2::ONE);
+                    let n = self.camera.world_to_screen(w) / vp * 2.0 - Vec2::ONE;
+                    let out = (n.abs() - Vec2::ONE).max(Vec2::ZERO).length();
+                    (
+                        n.x.clamp(-1.0, 1.0) * 0.7,
+                        (1.0 / (1.0 + out * 1.5)).max(0.2),
+                    )
+                }
+                _ => (0.0, 1.0),
+            };
+            fx.play(cue, pan, gain);
+        }
     }
 
     /// Harita arşivi penceresini açar; arşiv diskten yeniden taranır.
@@ -747,6 +777,7 @@ impl State {
             GamePhase::Spawn => {
                 let r = game.spawn_human(tile);
                 if r.is_ok() {
+                    self.cues.push((Cue::Spawn, None));
                     let map = game.map.clone();
                     self.focus_tile(&map, tile);
                 }
@@ -757,6 +788,7 @@ impl State {
                     let r = game.build_at(game.human, Buildable::City, tile);
                     if r.is_ok() {
                         self.tool = None;
+                        self.cues.push((Cue::Build, Some(tile)));
                     }
                     r
                 }
@@ -764,6 +796,7 @@ impl State {
                     let r = game.build_at(game.human, Buildable::DefensePost, tile);
                     if r.is_ok() {
                         self.tool = None;
+                        self.cues.push((Cue::Build, Some(tile)));
                     }
                     r
                 }
@@ -771,6 +804,7 @@ impl State {
                     let r = game.build_at(game.human, Buildable::Port, tile);
                     if r.is_ok() {
                         self.tool = None;
+                        self.cues.push((Cue::Build, Some(tile)));
                     }
                     r
                 }
@@ -783,6 +817,7 @@ impl State {
                     let r = game.build_at(game.human, what, tile);
                     if r.is_ok() {
                         self.tool = None;
+                        self.cues.push((Cue::Build, Some(tile)));
                     }
                     r
                 }
@@ -791,6 +826,7 @@ impl State {
                 Some(Tool::Warship) => match game.build_warship(game.human, tile) {
                     Ok(id) => {
                         self.tool = None;
+                        self.cues.push((Cue::Launch, Some(tile)));
                         self.selected_ship = Some(id);
                         Ok(())
                     }
@@ -799,6 +835,7 @@ impl State {
                 Some(Tool::Transport) => match game.launch_transport(game.human, tile, ratio) {
                     Ok(id) => {
                         self.tool = None;
+                        self.cues.push((Cue::Launch, Some(tile)));
                         self.selected_ship = Some(id);
                         Ok(())
                     }
@@ -849,6 +886,8 @@ impl State {
                         };
                         self.plan_preview = None;
                         self.hover_key = None;
+                        let cue = if msg.is_ok() { Cue::Order } else { Cue::Deny };
+                        self.cues.push((cue, None));
                         match msg {
                             Ok(m) | Err(m) => self.toast(m),
                         }
@@ -859,7 +898,12 @@ impl State {
                         Err(ActionError::NoBorder) => {
                             game.launch_transport(game.human, tile, ratio).map(|id| {
                                 self.selected_ship = Some(id);
+                                self.cues.push((Cue::Launch, Some(tile)));
                             })
+                        }
+                        Ok(()) => {
+                            self.cues.push((Cue::Order, None));
+                            Ok(())
                         }
                         other => other,
                     }
@@ -867,6 +911,7 @@ impl State {
             },
         };
         if let Err(e) = result {
+            self.cues.push((Cue::Deny, None));
             self.toast(capitalize(&e.to_string()));
         }
     }
@@ -975,6 +1020,8 @@ impl State {
     fn push_settings(s: &Settings, hud: &Hud) {
         hud.set_opt_music_on(s.music_on);
         hud.set_opt_music_volume(s.music_volume);
+        hud.set_opt_sfx_on(s.sfx_on);
+        hud.set_opt_sfx_volume(s.sfx_volume);
         hud.set_opt_relief(s.relief);
         hud.set_opt_fill(s.fill);
         hud.set_opt_contours(s.contours);
@@ -1005,6 +1052,8 @@ impl State {
         self.settings = Settings {
             music_on: hud.get_opt_music_on(),
             music_volume: hud.get_opt_music_volume(),
+            sfx_on: hud.get_opt_sfx_on(),
+            sfx_volume: hud.get_opt_sfx_volume(),
             relief: hud.get_opt_relief(),
             fill: hud.get_opt_fill(),
             contours: hud.get_opt_contours(),
@@ -1046,6 +1095,10 @@ impl State {
             if m.enabled() != s.music_on {
                 m.set_enabled(s.music_on);
             }
+        }
+        if let Some(fx) = self.sfx.as_mut() {
+            fx.set_volume(s.sfx_volume);
+            fx.set_enabled(s.sfx_on);
         }
         if ui.window().is_fullscreen() != s.fullscreen {
             ui.window().set_fullscreen(s.fullscreen);
@@ -1112,8 +1165,12 @@ impl State {
                 && let Some(p) = game.player(id)
             {
                 self.toast = Some((format!("{} haritadan silindi", p.name), Instant::now()));
+                self.cues.push((Cue::Eliminated, None));
             }
             for e in game.take_events() {
+                if let Some(c) = event_cue(game.human, e) {
+                    self.cues.push(c);
+                }
                 if let DiploEvent::NukeHit { at, kind, .. } = e {
                     self.blasts.push(Blast {
                         tile: at,
@@ -1565,9 +1622,18 @@ impl State {
             .iter()
             .map(|st| game.owner_at(st.tile))
             .collect();
-        if self.site_owners.len() == owners.len() && self.settings.motion >= 1 {
+        if self.site_owners.len() == owners.len() {
             for (i, (&now, &before)) in owners.iter().zip(&self.site_owners).enumerate() {
-                if now != before {
+                if now == before {
+                    continue;
+                }
+                let tile = game.sites()[i].tile;
+                if now == Some(game.human) {
+                    self.cues.push((Cue::SiteWon, Some(tile)));
+                } else if before == Some(game.human) {
+                    self.cues.push((Cue::SiteLost, Some(tile)));
+                }
+                if self.settings.motion >= 1 {
                     let c = now
                         .and_then(|o| game.player(o))
                         .map_or(Color::from_rgb_u8(0xf2, 0xed, 0xe2), |p| color(p.color));
@@ -2097,6 +2163,8 @@ impl State {
                 None
             };
             if let Some((kind, detail)) = outcome {
+                self.cues
+                    .push((if kind == 1 { Cue::Victory } else { Cue::Defeat }, None));
                 self.outcome_shown = true;
                 self.tool = None;
                 self.selected_ship = None;
@@ -2482,6 +2550,7 @@ fn main() -> anyhow::Result<()> {
         let mut s = state.borrow_mut();
         if std::env::var_os("PBATTLE_MUTE").is_none_or(|v| v != "1") {
             s.music = pbattle_audio::Music::start(s.settings.music_on);
+            s.sfx = s.music.as_ref().map(|m| m.effects());
         }
         State::push_settings(&s.settings, &hud);
         s.apply_settings(&ui);
@@ -2684,6 +2753,7 @@ fn main() -> anyhow::Result<()> {
             s.scale = scale;
             s.poll_library(&ui);
             s.step(&ui);
+            s.flush_cues();
             s.animate_camera();
             s.render(&ui);
             s.sync_hud(&ui);
@@ -2694,6 +2764,35 @@ fn main() -> anyhow::Result<()> {
 
     ui.run()?;
     Ok(())
+}
+
+/// Diplomasi ve nükleer olayların efekti. Başkalarının işleri yalnız oyuncuyu
+/// ilgilendiriyorsa ya da haritada duyulacak kadar büyükse çalar.
+fn event_cue(me: PlayerId, e: DiploEvent) -> Option<(Cue, Option<u32>)> {
+    use pbattle_core::NukeKind;
+    Some(match e {
+        DiploEvent::Requested { to, .. } if to == me => (Cue::Request, None),
+        DiploEvent::Formed { a, b, .. } if a == me || b == me => (Cue::Alliance, None),
+        DiploEvent::Betrayed { traitor, victim } if traitor == me || victim == me => {
+            (Cue::Betrayal, None)
+        }
+        DiploEvent::Gift { to, .. } if to == me => (Cue::Coins, None),
+        DiploEvent::TradeArrived { to, .. } if to == me => (Cue::Coins, None),
+        DiploEvent::TradeSunk { owner, by, .. } if owner == me || by == me => (Cue::Sunk, None),
+        DiploEvent::NukeLaunched { owner, target, .. } => {
+            (Cue::Missile, (owner != me).then_some(target))
+        }
+        DiploEvent::NukeIntercepted { at, .. } => (Cue::Intercept, Some(at)),
+        DiploEvent::NukeHit { kind, at, .. } => (
+            if kind == NukeKind::Atom {
+                Cue::Blast
+            } else {
+                Cue::BigBlast
+            },
+            Some(at),
+        ),
+        _ => return None,
+    })
 }
 
 /// Kutucuktaki boy ve ulus satırı.

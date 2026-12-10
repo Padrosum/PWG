@@ -46,6 +46,11 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
   tarafsızlaştırır, yapıları yıkar, orduyu eritir ve geride saldırıyı
   pahalılaştıran serpinti bırakır. Yörünge yayı, hedef ve patlama halkaları
   haritada görünür.
+- **Ses:** kodda bestelenmiş müzik ("Cephe Hattı") ve yine kodda sentezlenen
+  19 efekt: saldırı emri, inşa, gemi, füze, önleme, patlama, nokta kazanma ve
+  kaybetme, ittifak, ihanet, ticaret, zafer. Haritadaki olay ekranın hangi
+  yanındaysa oradan, ekran dışındaysa kısık duyulur. Dinlemek için:
+  `cargo run --release -p pbattle-audio --example sfx_wav -- efektler.wav`.
 - **Harita arşivi:** menüde `H` ya da **Arşiv**. OpenFront'un 150'yi aşkın
   gerçek dünya haritası küçük resimleriyle listelenir, tıklayınca arşive iner;
   `manifest.json` ve `map.bin` içeren bir klasör de eklenebilir. Seçilen harita

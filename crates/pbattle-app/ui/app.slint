@@ -321,6 +321,8 @@ export global Hud {
     in-out property <int> opt-tab;
     in-out property <bool> opt-music-on: true;
     in-out property <float> opt-music-volume: 0.35;
+    in-out property <bool> opt-sfx-on: true;
+    in-out property <float> opt-sfx-volume: 0.6;
     in-out property <float> opt-relief: 0.85;
     in-out property <float> opt-fill: 0.68;
     in-out property <bool> opt-contours: true;
@@ -2928,6 +2930,15 @@ component SettingsCard inherits Frame {
                     OptRow {
                         name: "Müzik düzeyi";
                         Slider { value <=> Hud.opt-music-volume; changed => { root.changed(); } }
+                    }
+                    OptRow {
+                        name: "Ses efektleri";
+                        note: "Saldırı, inşa, patlama, diplomasi. Haritadaki olay ekranın hangi yanındaysa oradan, uzaktaysa kısık duyulur.";
+                        Toggle { checked <=> Hud.opt-sfx-on; toggled => { root.changed(); } }
+                    }
+                    OptRow {
+                        name: "Efekt düzeyi";
+                        Slider { value <=> Hud.opt-sfx-volume; changed => { root.changed(); } }
                     }
                 }
                 if Hud.opt-tab == 1: VerticalLayout {

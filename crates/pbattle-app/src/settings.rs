@@ -12,6 +12,8 @@ pub struct Settings {
     // Ses
     pub music_on: bool,
     pub music_volume: f32,
+    pub sfx_on: bool,
+    pub sfx_volume: f32,
     // Görüntü
     pub relief: f32,
     pub fill: f32,
@@ -56,6 +58,8 @@ impl Default for Settings {
         Self {
             music_on: true,
             music_volume: pbattle_audio::DEFAULT_VOLUME,
+            sfx_on: true,
+            sfx_volume: pbattle_audio::DEFAULT_SFX_VOLUME,
             relief: r.relief,
             fill: r.fill,
             contours: r.contours,

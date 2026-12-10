@@ -64,7 +64,7 @@ Amazon Nehri 5536 × 276).
 ## v0.7 — ses ve cila
 
 - [x] Müzik ("Cephe Hattı", kodda bestelendi)
-- [ ] Ses efekti katmanı
+- [x] Ses efekti katmanı (19 efekt kodda sentezlenir; konumlu yön ve uzaklık, ayarlarda aç/kapa ve düzey)
 - [x] Saldırı planları: yayıl, hücum, bölge; provayla asker tahmini
 - [x] Saldırı okları, fetih parıltısı, el değiştirme halkası, süzülen kamera (ayarlardan Kapalı / Sade / Tam)
 - [ ] Renk körü paleti, arayüz ölçeği (ayarlar menüsüne eklenecek)
