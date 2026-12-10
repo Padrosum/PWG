@@ -2334,7 +2334,7 @@ component GameScreen inherits Rectangle {
 
     if Hud.attacks-in > 0 && Hud.phase == 1 && Motion.loops: AlertEdges { }
 
-    top-bar := TopBar { x: 0; y: 0; width: root.width; compact: root.width < 1180px; }
+    top-bar := TopBar { x: 0; y: 0; width: root.width; compact: root.width < 1400px; }
 
     if top-bar.tip != "": Rectangle {
         x: top-bar.tip-x + 22px - self.width / 2;
@@ -2358,14 +2358,17 @@ component GameScreen inherits Rectangle {
         visible: !Hud.watching;
     }
 
+    // Kartlar Komuta panelinin üstüne sığmazsa yanına geçer; üst üste binmez.
     if Hud.ship-selected && !Hud.diplo-open: ShipCard {
-        x: 12px;
-        y: min(70px, dock-panel.y - self.height - 8px);
+        property <bool> fits: dock-panel.y - self.height - 8px >= 66px;
+        x: self.fits || !dock-panel.visible ? 12px : dock-panel.x + dock-panel.width + 12px;
+        y: self.fits ? min(70px, dock-panel.y - self.height - 8px) : dock-panel.y + dock-panel.height - self.height;
     }
 
     if Hud.diplo-open: DiploCard {
-        x: 12px;
-        y: min(70px, max(66px, dock-panel.y - self.height - 8px));
+        property <bool> fits: dock-panel.y - self.height - 8px >= 66px;
+        x: self.fits || !dock-panel.visible ? 12px : dock-panel.x + dock-panel.width + 12px;
+        y: self.fits ? min(70px, dock-panel.y - self.height - 8px) : dock-panel.y + dock-panel.height - self.height;
     }
 
     if Hud.req-visible && Hud.phase == 1: RequestCard {
@@ -2630,6 +2633,8 @@ component SupportCard inherits Rectangle {
 component MenuScreen inherits Rectangle {
     init => { Hud.sel = 0; }
     property <length> px: 400px;
+    // Alçak pencere: başlık küçülür, tanıtım cümlesi gizlenir.
+    property <bool> tight: root.height < 880px;
     property <float> k: Motion.moves ? 0 : 1;
     animate k { duration: Motion.moves ? 900ms : 0ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1); }
 
@@ -2746,18 +2751,19 @@ component MenuScreen inherits Rectangle {
             x: 0;
             y: 0;
             width: parent.width;
-            height: self.preferred-height;
-            alignment: start;
+            height: parent.height;
             padding: 32px;
-            padding-top: 34px;
-            spacing: 16px;
+            padding-top: root.tight ? 20px : 34px;
+            padding-bottom: 20px;
+            spacing: root.tight ? 10px : 16px;
 
             VerticalLayout {
+                vertical-stretch: 0;
                 spacing: 6px;
                 HorizontalLayout {
                     spacing: 12px;
                     alignment: start;
-                    Crest { tint: Theme.accent; size: 44px; y: (parent.height - self.height) / 2; }
+                    Crest { tint: Theme.accent; size: root.tight ? 34px : 44px; y: (parent.height - self.height) / 2; }
                     VerticalLayout {
                         alignment: center;
                         spacing: -4px;
@@ -2765,7 +2771,7 @@ component MenuScreen inherits Rectangle {
                             text: "PWG";
                             font-family: Theme.cond;
                             font-weight: 600;
-                            font-size: 60px;
+                            font-size: root.tight ? 44px : 60px;
                             letter-spacing: 6px;
                             color: Theme.text;
                         }
@@ -2786,14 +2792,24 @@ component MenuScreen inherits Rectangle {
                         background: @linear-gradient(90deg, Theme.accent 0%, Theme.brass 40%, Theme.brass.with-alpha(0) 100%);
                     }
                 }
-                Text {
+                if !root.tight: Text {
                     text: "Ordunu büyüt, sınırı it, dünyayı al. Çevrimdışı bölge savaşı.";
                     wrap: word-wrap;
                     color: Theme.muted;
                 }
             }
 
-            Plate { title: "HAREKÂT HAZIRLIĞI"; icon: 32; }
+            Plate { vertical-stretch: 0; title: "HAREKÂT HAZIRLIĞI"; icon: 32; }
+
+            // Form: sığmazsa kendi içinde kayar; düğmelerin altına girmez.
+            form-scroll := Flickable {
+                vertical-stretch: 1;
+                min-height: 60px;
+                viewport-height: form.preferred-height;
+                interactive: self.viewport-height > self.height;
+            form := VerticalLayout {
+            width: parent.width;
+            spacing: root.tight ? 10px : 16px;
 
             Field {
                 caption: "Komutan";
@@ -2894,19 +2910,29 @@ component MenuScreen inherits Rectangle {
                     Btn { text: "Yeni harita"; icon: 35; width: 140px; clicked => { Act.reroll(); } }
                 }
             }
-        }
+            }
+            }
+            // Formun kaydığını belli eden ince çizgi (yalnız sığmayınca).
+            Rectangle {
+                vertical-stretch: 0;
+                height: 1px;
+                background: form-scroll.interactive ? Theme.line-hi : transparent;
+            }
 
         actions := VerticalLayout {
-            x: 32px;
-            width: parent.width - 64px;
-            height: self.preferred-height;
-            y: parent.height - self.height - 24px;
+            vertical-stretch: 0;
             spacing: 7px;
             Btn { text: "Savaşa başla"; icon: 30; hint: "Enter"; primary: true; min-height: 46px; font-size: 18px; selected: Hud.sel == 0; hovered => { Hud.sel = 0; } clicked => { Act.start(); } }
-            if Hud.save-exists: Btn { text: "Kayıttan devam"; icon: 35; hint: "F9"; selected: Hud.sel == 1; hovered => { Hud.sel = 1; } clicked => { Act.resume-save(); } }
-            if Hud.replay-exists: Btn { text: "Son oyunu izle"; icon: 22; selected: Hud.sel == 2; hovered => { Hud.sel = 2; } clicked => { Act.watch-replay(); } }
-            Btn { text: "Ayarlar"; icon: 26; hint: "O"; selected: Hud.sel == 3; hovered => { Hud.sel = 3; } clicked => { Hud.settings-open = true; } }
-            Btn { text: "Çıkış"; icon: 29; selected: Hud.sel == 4; hovered => { Hud.sel = 4; } clicked => { Act.quit(); } }
+            if Hud.save-exists || Hud.replay-exists: HorizontalLayout {
+                spacing: 7px;
+                if Hud.save-exists: Btn { horizontal-stretch: 1; text: "Kayıttan devam"; icon: 35; hint: "F9"; selected: Hud.sel == 1; hovered => { Hud.sel = 1; } clicked => { Act.resume-save(); } }
+                if Hud.replay-exists: Btn { horizontal-stretch: 1; text: "Son oyunu izle"; icon: 22; selected: Hud.sel == 2; hovered => { Hud.sel = 2; } clicked => { Act.watch-replay(); } }
+            }
+            HorizontalLayout {
+                spacing: 7px;
+                Btn { horizontal-stretch: 1; text: "Ayarlar"; icon: 26; hint: "O"; selected: Hud.sel == 3; hovered => { Hud.sel = 3; } clicked => { Hud.settings-open = true; } }
+                Btn { horizontal-stretch: 1; text: "Çıkış"; icon: 29; selected: Hud.sel == 4; hovered => { Hud.sel = 4; } clicked => { Act.quit(); } }
+            }
             HorizontalLayout {
                 alignment: center;
                 spacing: 6px;
@@ -2915,6 +2941,7 @@ component MenuScreen inherits Rectangle {
                 Key { text: "↓"; }
                 Label { text: "ya da fareyle seç; seçicilerde tekerlek ve oklar"; font-size: 11px; }
             }
+        }
         }
     }
 

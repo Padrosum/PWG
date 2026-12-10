@@ -25,7 +25,14 @@ impl Platform for Headless {
 fn main() -> anyhow::Result<()> {
     let out = std::path::PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "ui".into()));
     std::fs::create_dir_all(&out)?;
-    let (w, h) = (1360u32, 820u32);
+    // Boyut: PWG_SNAP_SIZE=1280x720 (varsayılan 1360x820).
+    let (w, h) = std::env::var("PWG_SNAP_SIZE")
+        .ok()
+        .and_then(|v| {
+            let (a, b) = v.split_once('x')?;
+            Some((a.parse().ok()?, b.parse().ok()?))
+        })
+        .unwrap_or((1360u32, 820u32));
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Headless(window.clone())))
         .map_err(|e| anyhow::anyhow!("{e:?}"))?;
@@ -43,10 +50,20 @@ fn main() -> anyhow::Result<()> {
             h.set_difficulty(3);
         }),
     )];
+    // En kalabalık menü: kayıt ve tekrar düğmeleri de görünür.
+    shots.push((
+        "menu-dolu".into(),
+        Box::new(|h: &Hud| {
+            h.set_save_exists(true);
+            h.set_replay_exists(true);
+        }),
+    ));
     for (tab, name) in ["ses", "goruntu", "oyun", "yeni-oyun"].iter().enumerate() {
         shots.push((
             format!("ayarlar-{name}"),
             Box::new(move |h: &Hud| {
+                h.set_save_exists(false);
+                h.set_replay_exists(false);
                 h.set_settings_open(true);
                 h.set_opt_tab(tab as i32);
             }),
