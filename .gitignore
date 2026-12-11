@@ -1,3 +1,7 @@
 /target
 *.ron
 packaging/build
+
+# Markdown belgeleri yalnız yerelde tutulur; README hariç.
+*.md
+!/README.md

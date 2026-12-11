@@ -10,7 +10,7 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
 
 > Bu depo bir kopya değil, kural uyarlamasıdır. Simülasyon sıfırdan Rust ile
 > yazıldı; OpenFront'un TypeScript motorundan yalnızca sayısal kurallar ve
-> davranış modelleri okunup yeniden uygulandı. Ayrıntı: [docs/MECHANICS.md](docs/MECHANICS.md).
+> davranış modelleri okunup yeniden uygulandı.
 
 ## Özellikler
 
@@ -88,7 +88,7 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
 
 ## Durum
 
-Son sürüm **v1.0.1** ([sürüm notları](docs/surum-notlari/v1.0.1.md)):
+Son sürüm **v1.0.1** ([sürüm notları](https://github.com/Padrosum/PWG/releases/tag/v1.0.1)):
 yol haritasının bütün aşamaları tamam. Hazır paketler
 [sürümler sayfasında](https://github.com/Padrosum/PWG/releases):
 
@@ -100,7 +100,7 @@ yol haritasının bütün aşamaları tamam. Hazır paketler
 
 Arazi ve cephe, deniz, stratejik silahlar, diplomasi ve ekonomi, takımlar,
 harita arşivi, ses, tekrar, Türkçe/İngilizce arayüz ve ekran okuyucu desteği
-var. Ayrıntı [yol haritasında](ROADMAP.md).
+var.
 
 ## Derleme
 
@@ -223,9 +223,6 @@ yaklaştıkça yavaşlar.
 | `crates/pwg-ai` | Ulus/kabile kara, deniz ve diplomasi davranışı |
 | `crates/pwg-render` | wgpu harita çizimi, kamera, küçük harita |
 | `crates/pwg-app` | Slint arayüzü, olay döngüsü, gemi seçimi, kayıt ve harita arşivi |
-| `docs/` | Mimari, kurallar, harita biçimi |
-
-Mimari ve veri akışı: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Sınama
 
@@ -270,7 +267,12 @@ Kaynak **AGPL-3.0-or-later**. Kurallar ve oynanış
 [OpenFrontIO](https://github.com/openfrontio/OpenFrontIO) projesinden
 uyarlanmıştır (AGPL-3.0). Arşivden indirilen haritalar OpenFront Inc. ve
 katkıcılarınındır, CC BY-SA 4.0 ile kullanılır; depoya ve pakete harita
-konmaz, yalnız oyuncu isteyince indirilir. Ayrıntı: [CREDITS.md](CREDITS.md).
+konmaz, yalnız oyuncu isteyince indirilir.
+
+Kütüphaneler: wgpu, glam, serde, ron, anyhow, thiserror, bytemuck
+(MIT/Apache-2.0); Slint (GPL-3.0 / royalty-free). Barlow ve Barlow Condensed
+yazı tipleri SIL OFL 1.1 (`crates/pwg-app/ui/fonts/OFL.txt`). Müzik "Cephe
+Hattı" PWG için kodda bestelenip sentezlendi, projenin lisansını taşır.
 
 İnceleme yöntemi: [morluto/rea](https://github.com/morluto/rea) ile kaynak ve
 çalışma zamanı davranışı izlenerek kurallar çıkarıldı.

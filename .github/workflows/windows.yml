@@ -52,6 +52,7 @@ jobs:
           gh release view $env:TAG 2>$null
           if ($LASTEXITCODE -ne 0) {
             $ver = $env:TAG.TrimStart('v')
-            gh release create $env:TAG --verify-tag --title "PWG $ver" --notes-file "docs/surum-notlari/$env:TAG.md"
+            # Sürüm notları yalnız yerelde tutulur; sürüm genelde önceden açılır.
+            gh release create $env:TAG --verify-tag --title "PWG $ver" --generate-notes
           }
           gh release upload $env:TAG $env:ZIP --clobber
