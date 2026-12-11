@@ -90,20 +90,12 @@ pub enum CatalogState {
     Failed(String),
 }
 
-fn xdg(var: &str, fallback: &str) -> PathBuf {
-    std::env::var_os(var)
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(fallback)))
-        .unwrap_or_else(|| PathBuf::from("."))
-}
-
 pub fn maps_dir() -> PathBuf {
-    xdg("XDG_DATA_HOME", ".local/share").join("pwg/maps")
+    crate::paths::data_dir().join("maps")
 }
 
 fn cache_dir() -> PathBuf {
-    xdg("XDG_CACHE_HOME", ".cache").join("pwg/openfront")
+    crate::paths::cache_dir().join("openfront")
 }
 
 /// Manifestteki ad; yoksa kimlikten türetilir.
@@ -251,6 +243,7 @@ fn fetch(files: &[(String, PathBuf)], max_time: u32) -> Result<(), String> {
         return Ok(());
     }
     let mut cmd = Command::new("curl");
+    crate::paths::quiet(&mut cmd);
     cmd.args([
         "-sSfL",
         "--parallel",
@@ -600,7 +593,11 @@ mod tests {
         )
         .unwrap();
         // SAFETY: test tek iş parçacıklı ortam değişkeni ayarı; başka test bu değişkeni okumaz.
-        unsafe { std::env::set_var("XDG_DATA_HOME", base.join("veri")) };
+        // Windows'ta veri klasörü %LOCALAPPDATA%'dan gelir; ikisi de geçici klasöre.
+        unsafe {
+            std::env::set_var("XDG_DATA_HOME", base.join("veri"));
+            std::env::set_var("LOCALAPPDATA", base.join("veri"));
+        }
         let m = import_dir(&src).unwrap();
         assert_eq!(m.id, "deneme-ada");
         assert_eq!(m.name(), "Deneme");

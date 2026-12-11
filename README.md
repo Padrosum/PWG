@@ -88,15 +88,19 @@ yeniden yorumu. Tek başına oynanır; karşındaki ulusları yapay zekâ yönet
 
 ## Durum
 
-Son sürüm **v0.7.0** ([sürüm notları](docs/surum-notlari/v0.7.0.md)).
+Son sürüm **v1.0.1** ([sürüm notları](docs/surum-notlari/v1.0.1.md)):
+yol haritasının bütün aşamaları tamam. Hazır paketler
+[sürümler sayfasında](https://github.com/Padrosum/PWG/releases):
 
-**v0.3** (arazi ve cephe) tamamlandı: sıradağlar, yükseklik avantajı,
-stratejik noktalar ve hedefli saldırı. **v0.2** ile gelenler: kara savaşı, genişleme, şehirler, savunma noktaları,
-limanlar, amfibi taşıma gemileri, devriye gezen savaş gemileri, yapay zekâ,
-zafer/elenme, kayıt ve Slint arayüzü çalışır. **v0.5** (diplomasi, ekonomi,
-takımlar, ortak zafer) ve **v0.4** (stratejik silahlar) tamamlandı. **v0.6**
-ile harita arşivi ve AppImage, **v0.7** ile ses efektleri, renk körü paleti,
-arayüz ölçeği ve tekrar (replay) geldi. Sonrası [yol haritasında](ROADMAP.md).
+- **Linux:** `pwg-<sürüm>-x86_64.AppImage` (glibc 2.35+), çalıştırılabilir
+  yapıp açın.
+- **Windows 10/11:** `PWG-<sürüm>-windows-x86_64.zip`; açıp `PWG.exe`'yi
+  çalıştırın, kurulum gerekmez. Dosya imzasız olduğundan SmartScreen uyarı
+  verebilir ("Ek bilgi" > "Yine de çalıştır").
+
+Arazi ve cephe, deniz, stratejik silahlar, diplomasi ve ekonomi, takımlar,
+harita arşivi, ses, tekrar, Türkçe/İngilizce arayüz ve ekran okuyucu desteği
+var. Ayrıntı [yol haritasında](ROADMAP.md).
 
 ## Derleme
 

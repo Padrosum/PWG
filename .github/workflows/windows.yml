@@ -1,0 +1,57 @@
+# Windows sürümü: testler, MSVC ile derleme, zip ve GitHub sürümüne ekleme.
+# Etiket (v*) itilince ya da elle (etiket adıyla) çalışır.
+name: Windows
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Sürüm etiketi (ör. v1.0.1)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Testler
+        run: cargo test --release --workspace
+      - name: Derle
+        run: cargo build --release -p pwg-app
+      - name: Paketle
+        shell: pwsh
+        run: |
+          $ver = $env:TAG.TrimStart('v')
+          $dir = "PWG-$ver-windows-x86_64"
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item target/release/pwg.exe "$dir/PWG.exe"
+          Copy-Item LICENSE "$dir/LICENSE.txt"
+          Copy-Item packaging/OKUBENI-windows.txt "$dir/OKUBENI.txt"
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+          "ZIP=$dir.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: ${{ env.ZIP }}
+      - name: Sürüme ekle
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view $env:TAG 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            $ver = $env:TAG.TrimStart('v')
+            gh release create $env:TAG --verify-tag --title "PWG $ver" --notes-file "docs/surum-notlari/$env:TAG.md"
+          }
+          gh release upload $env:TAG $env:ZIP --clobber

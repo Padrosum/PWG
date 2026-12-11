@@ -1,0 +1,19 @@
+PWG: Padros' War Game
+=====================
+
+Kurulum gerekmez: PWG.exe'yi çalıştırın.
+
+- Windows 10 ya da 11, 64 bit. DirectX 12 ya da Vulkan destekli ekran kartı.
+- Windows SmartScreen "tanınmayan uygulama" uyarısı verebilir: "Ek bilgi" >
+  "Yine de çalıştır". Dosya imzasızdır.
+- Ayarlar: %APPDATA%\PWG; kayıtlar, tekrarlar ve indirilen haritalar:
+  %LOCALAPPDATA%\PWG.
+- Dil: Ayarlar > Oyun > Dil (Türkçe / English).
+
+No installation needed: run PWG.exe. Windows 10/11, 64-bit, a DirectX 12 or
+Vulkan capable GPU. SmartScreen may warn about an unrecognized app: "More
+info" > "Run anyway" (the file is unsigned). Language: Settings > Game.
+
+Kaynak / Source: https://github.com/Padrosum/PWG
+Lisans / License: AGPL-3.0 (LICENSE.txt)
+Destek / Support: https://buymeacoffee.com/padrosum

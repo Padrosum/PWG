@@ -9,4 +9,15 @@ fn main() {
         .with_debug_info(true);
     slint_build::compile_with_config("ui/app.slint", config).expect("arayüz derlenemedi");
     println!("cargo:rerun-if-changed=lang");
+
+    // Windows: .exe simgesi ve dosya bilgisi.
+    #[cfg(windows)]
+    {
+        let mut res = winresource::WindowsResource::new();
+        res.set_icon("../../packaging/pwg.ico");
+        res.set("ProductName", "PWG");
+        res.set("FileDescription", "PWG: Padros' War Game");
+        res.set("LegalCopyright", "Padrosum, AGPL-3.0");
+        res.compile().expect("Windows kaynakları derlenemedi");
+    }
 }

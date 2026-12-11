@@ -1,3 +1,5 @@
+// Windows'ta sürüm derlemesi konsol penceresi açmaz.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 //! PWG: çevrimdışı bölge savaşı. Slint pencereyi ve arayüzü yönetir;
 //! harita aynı wgpu cihazında ekran dışı dokuya çizilip arayüzün altına konur.
 
@@ -23,6 +25,7 @@ slint::include_modules!();
 mod i18n;
 mod diplo;
 mod maps;
+mod paths;
 mod settings;
 use settings::Settings;
 
@@ -2582,11 +2585,7 @@ fn capitalize(s: &str) -> String {
 }
 
 fn data_dir() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("pwg")
+    paths::data_dir()
 }
 
 /// Son oynanan oyunun tekrarı.
@@ -2600,12 +2599,7 @@ fn save_replay_path() -> PathBuf {
 }
 
 fn save_path() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("pwg")
-        .join("save.ron")
+    data_dir().join("save.ron")
 }
 
 fn key(state: &mut State, ui: &AppWindow, text: &str) -> bool {
@@ -2779,7 +2773,8 @@ fn key(state: &mut State, ui: &AppWindow, text: &str) -> bool {
 
 /// Oyunun eski adı (Pbattle) klasörlerini yeni ada (pwg) taşır: ayarlar,
 /// kayıtlar, tekrarlar, indirilen haritalar ve önbellek. Yeni klasör zaten
-/// varsa dokunmaz.
+/// varsa dokunmaz. Pbattle Windows'ta hiç dağıtılmadı.
+#[cfg(not(windows))]
 fn migrate_legacy_dirs() {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     for (var, fallback) in [
@@ -2804,6 +2799,7 @@ fn migrate_legacy_dirs() {
 }
 
 fn main() -> anyhow::Result<()> {
+    #[cfg(not(windows))]
     migrate_legacy_dirs();
     let settings = {
         let mut s = slint::wgpu_30::WGPUSettings::default();
@@ -3151,7 +3147,18 @@ const SUPPORT_URL: &str = "https://buymeacoffee.com/padrosum";
 
 /// Bağlantıyı masaüstünün varsayılan tarayıcısında açar.
 fn open_url(url: &str) -> std::io::Result<()> {
-    std::process::Command::new("xdg-open")
+    #[cfg(windows)]
+    let mut cmd = {
+        // `start` cmd'nin iç komutu; ilk tırnaklı argüman pencere başlığıdır.
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", ""]);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = std::process::Command::new("open");
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let mut cmd = std::process::Command::new("xdg-open");
+    paths::quiet(&mut cmd)
         .arg(url)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())

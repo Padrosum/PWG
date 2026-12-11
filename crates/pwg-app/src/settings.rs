@@ -98,12 +98,7 @@ impl Default for Settings {
 
 impl Settings {
     pub fn path() -> PathBuf {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("pwg")
-            .join("settings.ron")
+        crate::paths::config_dir().join("settings.ron")
     }
 
     pub fn load() -> Self {
