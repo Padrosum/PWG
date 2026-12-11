@@ -138,14 +138,29 @@ msgstr "Under attack"
 msgid " cephe"
 msgstr " fronts"
 
+msgid "Oyun hızı"
+msgstr "Game speed"
+
+msgid "Sürdür"
+msgstr "Resume"
+
+msgid "Duraklat"
+msgstr "Pause"
+
 msgid "Menü"
 msgstr "Menu"
+
+msgid "Saldırı gücü"
+msgstr "Attack strength"
 
 msgid "KOMUTA"
 msgstr "COMMAND"
 
 msgid "Saldırı planı"
 msgstr "Attack plan"
+
+msgid "Bölge boyu"
+msgstr "Zone size"
 
 msgid "Küçük"
 msgstr "Small"
@@ -155,9 +170,6 @@ msgstr "Medium"
 
 msgid "Büyük"
 msgstr "Large"
-
-msgid "Saldırı gücü"
-msgstr "Attack strength"
 
 msgid "Cephe bütün sınırda ilerler, tıkladığın yere eğilir. Shift + tekerlek gücü değiştirir."
 msgstr "The front advances along the whole border, leaning where you click. Shift + wheel changes strength."
@@ -179,6 +191,9 @@ msgstr "no silo"
 
 msgid " silo hazır"
 msgstr " silos ready"
+
+msgid "Kapat"
+msgstr "Close"
 
 msgid "SAVAŞ GEMİSİ"
 msgstr "WARSHIP"
@@ -383,9 +398,6 @@ msgstr "Leaders, center map, music, settings"
 
 msgid "Kaydet, yükle, tam ekran"
 msgstr "Save, load, fullscreen"
-
-msgid "Kapat"
-msgstr "Close"
 
 msgid "Geliştiriciye destek ol"
 msgstr "Support the developer"

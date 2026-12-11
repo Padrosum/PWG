@@ -27,6 +27,8 @@ rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "w
 # Pencere açmadan arayüz görüntüsü almak için (examples/ui_snapshot.rs).
 slint = { workspace = true, features = ["renderer-software", "software-renderer-systemfonts"] }
 png = "0.18"
+# Erişilebilirlik ağacını sınamak için (tests/a11y.rs).
+i-slint-backend-testing = "=1.19.1"
 
 [build-dependencies]
 slint-build.workspace = true

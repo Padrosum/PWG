@@ -50,7 +50,7 @@
 - [x] Ortak zafer (sağ kalan herkes müttefikse) ve takım modu (2-4 takım, takım toprağı birlikte sayılır)
 - [x] Diplomasi ayarları yeni oyun menüsünde: diplomasi aç/kapa, takımlar, ortak zafer, ittifak süresi, ihanet bedeli
 
-## v0.6 — haritalar ve dağıtım
+## v0.6 — haritalar ve dağıtım (tamam)
 
 - [x] Menüden OpenFront harita paketi içe aktarma (klasör seçici, `H` arşivi)
 - [x] Gerçek dünya paketlerini indirme ve önbellek (OpenFront kataloğu, `$XDG_DATA_HOME/pwg/maps`)
@@ -61,7 +61,7 @@ Sonraya: Flatpak ve AUR paketi; paketteki ulus adlarını ve başlangıç
 noktalarını yapay zekâ uluslarına vermek; 4096'dan geniş haritalar (ör.
 Amazon Nehri 5536 × 276).
 
-## v0.7 — ses ve cila
+## v0.7 — ses ve cila (tamam)
 
 - [x] Müzik ("Cephe Hattı", kodda bestelendi)
 - [x] Ses efekti katmanı (19 efekt kodda sentezlenir; konumlu yön ve uzaklık, ayarlarda aç/kapa ve düzey)
@@ -70,7 +70,7 @@ Amazon Nehri 5536 × 276).
 - [x] Renk körü paleti (Okabe-Ito ve Tol, kurallara dokunmaz) ve arayüz ölçeği (%85-%150, sistem ölçeğinin üstüne); Ayarlar > Görüntü
 - [x] Tekrar (replay): başlangıç durumu + oyuncu komutları, tick'e göre; yapay zekâ aynı tohumla aynı kararları verir. Menüde "Son oyunu izle", `--replay <dosya>`
 
-## v1.0
+## v1.0 — denge, erişilebilirlik, sürüm (tamam)
 
 - [x] Denge geçişi ve performans bütçesi (2M karede 60 FPS)
   - [x] Simülasyon ölçümü (`cargo run --release -p pwg-ai --example perf`): 2048 × 1024, 23 ulus, 8 kabile, 5 dk. Ortalama 0,44 ms/tick, p99 2,1 ms, en kötü 4,8 ms (önce 1,35 / 25,9 / 51,6 ms)
@@ -78,11 +78,11 @@ Amazon Nehri 5536 × 276).
   - [x] Yapı yeri seçiminde kısmi karıştırma; deniz bilgisi oyun kurulurken hazırlanır
   - [x] Çizim tarafı (`cargo run --release -p pwg-render --example frame_bench`): 2048 × 1024, 1920 × 1080 hedef, tümleşik AMD Renoir. Kare (çizim + sahiplik/değişim yüklemesi) ortalama 2,3 ms, en kötü 3,3 ms; küçük harita 0,3 ms, etiket taraması 2,9 ms. En kötü tick ile aynı kareye düşse de ~11 ms, 60 FPS bütçesinin (16,7 ms) içinde
   - [x] Denge geçişi (`cargo run --release -p pwg-ai --example balance_lab -- 32`): insanın yerine Normal profilli referans oyuncu, orta harita, 8 ulus, 3 kabile, 32 tohum. Referansın kazanma oranı Kolay/Normal/Zor/Acımasız 100/69/22/3'ten 100/72/38/16'ya; basamaklar artık eşit (~30 puan). Değişen: ulus ordu çarpanı Zor ×1 → ×0,9, Acımasız ×1,25 → ×1. Oyunlar 7-10 dakikada biter, kabile hiç kazanmaz
-- [ ] Erişilebilirlik ve yerelleştirme altyapısı
-  - [x] Yerelleştirme: Slint `@tr` + gettext kataloğu (derlemeye gömülü), Rust tarafında aynı katalogdan `tr!`. Türkçe ve İngilizce (439 metin), Ayarlar > Oyun > Dil anında değişir; ondalık ayırıcı ve yüzde dile göre. `lang/guncelle.py` kataloğu koddan yeniler ve denetler
+- [x] Erişilebilirlik ve yerelleştirme altyapısı
+  - [x] Yerelleştirme: Slint `@tr` + gettext kataloğu (derlemeye gömülü), Rust tarafında aynı katalogdan `tr!`. Türkçe ve İngilizce (443 metin), Ayarlar > Oyun > Dil anında değişir; ondalık ayırıcı ve yüzde dile göre. `lang/guncelle.py` kataloğu koddan yeniler ve denetler
   - [x] Renk körü paleti, arayüz ölçeği, hareketi azaltma, tam klavye denetimi (v0.7)
-  - [ ] Ekran okuyucu: özel düğme ve seçicilere `accessible-role` / `accessible-label`
-- [ ] Paketlenmiş sürüm, imzalı etiketler
-  - [x] AppImage sürümü (v0.7.1, GitHub)
+  - [x] Ekran okuyucu (AccessKit): düğme, kutucuk, seçici, adım sayacı, anahtar ve kaydırıcılar adı, rolü, değeri ve kısayoluyla görünür; etkinleştir, artır, azalt eylemleri çalışır. Simgeli düğmelerin de adı var. `tests/a11y.rs` ağacı iki dilde sınar
+- [x] Paketlenmiş sürüm, imzalı etiketler
+  - [x] AppImage sürümü (v0.7.1 ve v1.0.0, GitHub)
   - [x] Etiketler SSH anahtarıyla imzalanır (`tag.gpgSign`, depo yerel ayarı)
-  - [ ] İmza anahtarı GitHub'a eklenince etiketler "Verified" görünür
+  - Not: GitHub'da "Verified" rozeti için açık anahtar hesaba imza anahtarı olarak eklenmeli; imza yerelde `git tag -v` ile doğrulanır

@@ -164,7 +164,10 @@ mod tests {
         CURRENT.store(1, Ordering::Relaxed);
         assert_eq!(crate::tr!("Ayarlar"), "Settings");
         assert_eq!(crate::tr!("{} asker, {} kare", 5, 9), "5 troops, 9 tiles");
-        assert_eq!(crate::tr!("Nükleer saldırı: {} sana {} fırlattı", "Ege", "Atom bomb"), "Nuclear strike: Atom bomb launched at you by Ege");
+        assert_eq!(
+            crate::tr!("Nükleer saldırı: {} sana {} fırlattı", "Ege", "Atom bomb"),
+            "Nuclear strike: Atom bomb launched at you by Ege"
+        );
         assert_eq!(decimal("1.5".into()), "1.5");
         CURRENT.store(0, Ordering::Relaxed);
         assert_eq!(crate::tr!("Ayarlar"), "Ayarlar");

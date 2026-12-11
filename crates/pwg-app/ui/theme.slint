@@ -332,9 +332,16 @@ export component Btn inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> selected;
     in property <length> font-size: 15px;
+    /// Ekran okuyucu adı; yazısız (yalnız simgeli) düğmelerde gerekir.
+    in property <string> a11y-label;
     out property <bool> hover: ta.has-hover;
     callback clicked;
     callback hovered;
+    accessible-role: button;
+    accessible-label: root.text != "" ? root.text : root.a11y-label;
+    accessible-description: root.hint;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
     property <bool> hl: (ta.has-hover || root.selected) && root.enabled;
 
     min-height: 34px;
@@ -445,6 +452,11 @@ export component Tile inherits Rectangle {
     out property <bool> hover: ta.has-hover;
     callback clicked;
     callback hover-changed(bool);
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-description: root.cost;
+    accessible-enabled: root.enabled || root.active;
+    accessible-action-default => { if root.enabled || root.active { root.clicked(); } }
     property <bool> hl: ta.has-hover && root.enabled;
     height: 60px;
     min-width: 54px;
@@ -539,6 +551,14 @@ export component Segmented inherits Rectangle {
     in-out property <int> value;
     callback changed(int);
     property <length> cell: root.width / max(1, root.options.length);
+    /// Ekran okuyucu adı (çoğunlukla satırın ya da alanın başlığı).
+    in property <string> label;
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-value: root.options[root.value];
+    accessible-action-increment => { root.go(1); }
+    accessible-action-decrement => { root.go(-1); }
+    accessible-action-default => { root.go(1); }
     function go(d: int) {
         let n = clamp(root.value + d, 0, root.options.length - 1);
         if n != root.value {
@@ -628,6 +648,14 @@ export component Cycler inherits Rectangle {
     callback changed(int);
     property <int> count: root.options.length;
     property <bool> hl: body-ta.has-hover || left-ta.has-hover || right-ta.has-hover;
+    /// Ekran okuyucu adı (çoğunlukla satırın ya da alanın başlığı).
+    in property <string> label;
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-value: root.options[root.value];
+    accessible-action-increment => { root.go(1); }
+    accessible-action-decrement => { root.go(-1); }
+    accessible-action-default => { root.go(1); }
     function go(d: int) {
         let n = root.wrap ? Math.mod(root.value + d + root.count, root.count) : clamp(root.value + d, 0, root.count - 1);
         if n != root.value {
@@ -719,6 +747,16 @@ export component Stepper inherits Rectangle {
     in-out property <int> value;
     callback changed(int);
     property <bool> hl: body-ta.has-hover || dec-ta.has-hover || inc-ta.has-hover;
+    /// Ekran okuyucu adı (çoğunlukla satırın ya da alanın başlığı).
+    in property <string> label;
+    accessible-role: spinbox;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.go(1); }
+    accessible-action-decrement => { root.go(-1); }
     function go(d: int) {
         let n = clamp(root.value + d, root.minimum, root.maximum);
         if n != root.value {
@@ -820,7 +858,14 @@ export component Meter inherits Rectangle {
 // Aç/kapa anahtarı: çelik yuva, kayan pirinç düğme; tekerlek de çevirir.
 export component Toggle inherits Rectangle {
     in-out property <bool> checked;
+    /// Ekran okuyucu adı.
+    in property <string> label;
     callback toggled(bool);
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.flip(); }
     function flip() {
         root.checked = !root.checked;
         root.toggled(root.checked);
@@ -860,6 +905,8 @@ export component Toggle inherits Rectangle {
 export component Slider inherits HorizontalLayout {
     in-out property <float> value;
     in property <float> minimum: 0;
+    /// Ekran okuyucu adı.
+    in property <string> label;
     callback changed(float);
     spacing: 10px;
     min-width: 220px;
@@ -872,6 +919,18 @@ export component Slider inherits HorizontalLayout {
             root.value = clamp(x / self.width, root.minimum, 1.0);
             root.changed(root.value);
         }
+        function nudge(d: float) {
+            root.value = clamp(root.value + d, root.minimum, 1.0);
+            root.changed(root.value);
+        }
+        accessible-role: slider;
+        accessible-label: root.label;
+        accessible-value: round(root.value * 100) + "%";
+        accessible-value-minimum: root.minimum * 100;
+        accessible-value-maximum: 100;
+        accessible-value-step: 5;
+        accessible-action-increment => { self.nudge(0.05); }
+        accessible-action-decrement => { self.nudge(-0.05); }
         Rectangle {
             y: parent.height / 2 - 2px;
             height: 4px;

@@ -41,7 +41,11 @@ fn main() -> anyhow::Result<()> {
     ui.show()?;
     // Dil: PWG_SNAP_LANG=en (varsayılan Türkçe).
     // Sistem dili (LANG) kendiliğinden seçilmesin: uygulama gibi açıkça seç.
-    let lang = if std::env::var("PWG_SNAP_LANG").is_ok_and(|l| l == "en") { "en" } else { "" };
+    let lang = if std::env::var("PWG_SNAP_LANG").is_ok_and(|l| l == "en") {
+        "en"
+    } else {
+        ""
+    };
     slint::select_bundled_translation(lang).map_err(|e| anyhow::anyhow!("{e}"))?;
     let hud = ui.global::<Hud>();
     hud.set_seed("2026".into());

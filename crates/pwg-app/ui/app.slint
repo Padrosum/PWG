@@ -795,7 +795,7 @@ component TopBar inherits Rectangle {
                 spacing: 6px;
                 padding-top: 12px;
                 padding-bottom: 12px;
-                Segmented {
+                Segmented { label: @tr("Oyun hızı");
                     width: 120px;
                     horizontal-stretch: 0;
                     options: ["1×", "2×", "3×"];
@@ -804,6 +804,7 @@ component TopBar inherits Rectangle {
                 }
                 Btn {
                     width: 36px;
+                    a11y-label: Hud.paused ? @tr("Sürdür") : @tr("Duraklat");
                     icon: Hud.paused ? 22 : 21;
                     active: Hud.paused;
                     clicked => { Act.toggle-pause(); }
@@ -824,6 +825,14 @@ component TopBar inherits Rectangle {
 component RatioSlider inherits Rectangle {
     in-out property <float> value;
     height: 24px;
+    accessible-role: slider;
+    accessible-label: @tr("Saldırı gücü");
+    accessible-value: round(root.value * 100) + "%";
+    accessible-value-minimum: 5;
+    accessible-value-maximum: 100;
+    accessible-value-step: 5;
+    accessible-action-increment => { root.value = min(1.0, root.value + 0.05); }
+    accessible-action-decrement => { root.value = max(0.05, root.value - 0.05); }
     function set(x: length) {
         root.value = clamp(0.05 + 0.95 * (x / root.width), 0.05, 1.0);
     }
@@ -901,12 +910,13 @@ component CommandDock inherits Frame {
             padding-top: 10px;
             spacing: 9px;
             Section { title: @tr("Saldırı planı"); }
-            Segmented {
+            Segmented { label: @tr("Saldırı planı");
                 options: [@tr("Yayıl"), @tr("Hücum"), @tr("Bölge")];
                 icons: [17, 18, 19];
                 value <=> Hud.plan;
             }
             if Hud.plan == 2: Segmented {
+                label: @tr("Bölge boyu");
                 options: [@tr("Küçük"), @tr("Orta"), @tr("Büyük")];
                 value <=> Hud.zone-size;
             }
@@ -988,6 +998,9 @@ component CommandDock inherits Frame {
 // Kart başlığının sağındaki kapatma düğmesi.
 component CloseBtn inherits Rectangle {
     callback clicked;
+    accessible-role: button;
+    accessible-label: @tr("Kapat");
+    accessible-action-default => { root.clicked(); }
     width: 22px;
     height: 22px;
     y: 4px;
@@ -2586,6 +2599,10 @@ component Field inherits VerticalLayout {
 // Geliştiriciye destek düğmesi: menüde kendi bloğu, pirinç çerçeve.
 // Sinyal rengi (turuncu) birincil eyleme ayrıldığı için burada pirinç kullanılır.
 component SupportCard inherits Rectangle {
+    accessible-role: button;
+    accessible-label: @tr("Geliştiriciye destek ol");
+    accessible-description: "buymeacoffee.com/padrosum";
+    accessible-action-default => { Act.open-support(); }
     height: 58px;
     border-radius: 2px;
     border-width: 1px;
@@ -2841,6 +2858,7 @@ component MenuScreen inherits Rectangle {
                 HorizontalLayout {
                     spacing: 6px;
                     if Hud.map-name == "": Cycler {
+                        label: @tr("Harita");
                         horizontal-stretch: 1;
                         options: [@tr("Küçük"), @tr("Orta"), @tr("Büyük")];
                         value <=> Hud.map-size;
@@ -2875,7 +2893,7 @@ component MenuScreen inherits Rectangle {
                 spacing: 12px;
                 Field {
                     caption: @tr("Zorluk");
-                    Cycler {
+                    Cycler { label: @tr("Zorluk");
                         min-width: 150px;
                         options: [@tr("Kolay"), @tr("Normal"), @tr("Zor"), @tr("Acımasız")];
                         value <=> Hud.difficulty;
@@ -2895,11 +2913,11 @@ component MenuScreen inherits Rectangle {
                 spacing: 12px;
                 Field {
                     caption: @tr("Uluslar");
-                    Stepper { minimum: 1; maximum: 23; value <=> Hud.nations; }
+                    Stepper { label: @tr("Uluslar"); minimum: 1; maximum: 23; value <=> Hud.nations; }
                 }
                 Field {
                     caption: @tr("Kabileler");
-                    Stepper { minimum: 0; maximum: 8; value <=> Hud.bots; }
+                    Stepper { label: @tr("Kabileler"); minimum: 0; maximum: 8; value <=> Hud.bots; }
                 }
             }
             Field {
@@ -2979,6 +2997,9 @@ component MenuScreen inherits Rectangle {
 component OptRow inherits Rectangle {
     in property <string> name;
     in property <string> note;
+    accessible-role: groupbox;
+    accessible-label: root.name;
+    accessible-description: root.note;
     min-height: max(42px, row.preferred-height);
     background: ta.has-hover ? #ffffff07 : transparent;
     ta := TouchArea { }
@@ -3028,7 +3049,7 @@ component SettingsCard inherits Frame {
             padding: 20px;
             padding-top: 14px;
             spacing: 12px;
-            Segmented {
+            Segmented { label: @tr("Ayarlar");
                 options: [@tr("Ses"), @tr("Görüntü"), @tr("Oyun"), @tr("Yeni oyun")];
                 value <=> Hud.opt-tab;
             }
@@ -3042,20 +3063,20 @@ component SettingsCard inherits Frame {
                     OptRow {
                         name: @tr("Müzik");
                         note: @tr("\"Cephe Hattı\", kodda bestelendi. M tuşu da açar, kapatır.");
-                        Toggle { checked <=> Hud.opt-music-on; toggled => { root.changed(); } }
+                        Toggle { label: @tr("Müzik"); checked <=> Hud.opt-music-on; toggled => { root.changed(); } }
                     }
                     OptRow {
                         name: @tr("Müzik düzeyi");
-                        Slider { value <=> Hud.opt-music-volume; changed => { root.changed(); } }
+                        Slider { label: @tr("Müzik düzeyi"); value <=> Hud.opt-music-volume; changed => { root.changed(); } }
                     }
                     OptRow {
                         name: @tr("Ses efektleri");
                         note: @tr("Saldırı, inşa, patlama, diplomasi. Haritadaki olay ekranın hangi yanındaysa oradan, uzaktaysa kısık duyulur.");
-                        Toggle { checked <=> Hud.opt-sfx-on; toggled => { root.changed(); } }
+                        Toggle { label: @tr("Ses efektleri"); checked <=> Hud.opt-sfx-on; toggled => { root.changed(); } }
                     }
                     OptRow {
                         name: @tr("Efekt düzeyi");
-                        Slider { value <=> Hud.opt-sfx-volume; changed => { root.changed(); } }
+                        Slider { label: @tr("Efekt düzeyi"); value <=> Hud.opt-sfx-volume; changed => { root.changed(); } }
                     }
                 }
                 if Hud.opt-tab == 1: VerticalLayout {
@@ -3063,39 +3084,39 @@ component SettingsCard inherits Frame {
                     OptRow {
                         name: @tr("Kabartma gölgesi");
                         note: @tr("Dağların ve sırtların gölgesi.");
-                        Slider { value <=> Hud.opt-relief; changed => { root.changed(); } }
+                        Slider { label: @tr("Kabartma gölgesi"); value <=> Hud.opt-relief; changed => { root.changed(); } }
                     }
                     OptRow {
                         name: @tr("Ülke rengi");
                         note: @tr("Düşükken arazi ülkelerin altından daha çok görünür.");
-                        Slider { minimum: 0.2; value <=> Hud.opt-fill; changed => { root.changed(); } }
+                        Slider { label: @tr("Ülke rengi"); minimum: 0.2; value <=> Hud.opt-fill; changed => { root.changed(); } }
                     }
                     OptRow {
                         name: @tr("Eş yükselti çizgileri");
                         note: @tr("Yakınlaşınca ova, yayla, dağ sınırları.");
-                        Toggle { checked <=> Hud.opt-contours; toggled => { root.changed(); } }
+                        Toggle { label: @tr("Eş yükselti çizgileri"); checked <=> Hud.opt-contours; toggled => { root.changed(); } }
                     }
                     OptRow {
                         name: @tr("Nehirler");
-                        Toggle { checked <=> Hud.opt-rivers; toggled => { root.changed(); } }
+                        Toggle { label: @tr("Nehirler"); checked <=> Hud.opt-rivers; toggled => { root.changed(); } }
                     }
                     OptRow {
                         name: @tr("Kare ızgarası");
                         note: @tr("Çok yakın planda.");
-                        Toggle { checked <=> Hud.opt-grid; toggled => { root.changed(); } }
+                        Toggle { label: @tr("Kare ızgarası"); checked <=> Hud.opt-grid; toggled => { root.changed(); } }
                     }
                     OptRow {
                         name: @tr("Ülke adları");
-                        Toggle { checked <=> Hud.opt-labels; toggled => { root.changed(); } }
+                        Toggle { label: @tr("Ülke adları"); checked <=> Hud.opt-labels; toggled => { root.changed(); } }
                     }
                     OptRow {
                         name: @tr("Stratejik nokta işaretleri");
-                        Toggle { checked <=> Hud.opt-sites; toggled => { root.changed(); } }
+                        Toggle { label: @tr("Stratejik nokta işaretleri"); checked <=> Hud.opt-sites; toggled => { root.changed(); } }
                     }
                     OptRow {
                         name: @tr("Hareket");
                         note: @tr("Tam: kamera süzülür, oklar akar, işaretler nabız gibi atar. Sade: yalnız geçişler.");
-                        Cycler {
+                        Cycler { label: @tr("Hareket");
                             options: [@tr("Kapalı"), @tr("Sade"), @tr("Tam")];
                             wrap: false;
                             value <=> Hud.opt-motion;
@@ -3105,12 +3126,12 @@ component SettingsCard inherits Frame {
                     OptRow {
                         name: @tr("Renk körü paleti");
                         note: @tr("Ülke renkleri kırmızı-yeşil körlüğünde de ayrılır.");
-                        Toggle { checked <=> Hud.opt-colorblind; toggled => { root.changed(); } }
+                        Toggle { label: @tr("Renk körü paleti"); checked <=> Hud.opt-colorblind; toggled => { root.changed(); } }
                     }
                     OptRow {
                         name: @tr("Arayüz ölçeği");
                         note: @tr("Yazı ve panellerin boyu; sistem ölçeğinin üstüne çarpılır.");
-                        Cycler {
+                        Cycler { label: @tr("Arayüz ölçeği");
                             options: ["%85", "%100", "%115", "%130", "%150"];
                             wrap: false;
                             value <=> Hud.opt-ui-scale;
@@ -3120,7 +3141,7 @@ component SettingsCard inherits Frame {
                     OptRow {
                         name: @tr("Tam ekran");
                         note: @tr("F11 de değiştirir.");
-                        Toggle { checked <=> Hud.opt-fullscreen; toggled => { root.changed(); } }
+                        Toggle { label: @tr("Tam ekran"); checked <=> Hud.opt-fullscreen; toggled => { root.changed(); } }
                     }
                 }
                 if Hud.opt-tab == 2: VerticalLayout {
@@ -3128,7 +3149,7 @@ component SettingsCard inherits Frame {
                     OptRow {
                         name: @tr("Dil");
                         note: @tr("Arayüz, bildirimler ve yardım.");
-                        Cycler {
+                        Cycler { label: @tr("Dil");
                             // Dil adları her dilde kendi adıyla yazılır.
                             options: ["Türkçe", "English"];
                             wrap: false;
@@ -3139,7 +3160,7 @@ component SettingsCard inherits Frame {
                     OptRow {
                         name: @tr("Otomatik kayıt");
                         note: @tr("Oyun sürerken kayıt dosyasının üstüne yazar.");
-                        Cycler {
+                        Cycler { label: @tr("Otomatik kayıt");
                             options: [@tr("Kapalı"), @tr("1 dk"), @tr("3 dk"), @tr("5 dk")];
                             wrap: false;
                             value <=> Hud.opt-autosave;
@@ -3149,7 +3170,7 @@ component SettingsCard inherits Frame {
                     OptRow {
                         name: @tr("Başlangıç saldırı gücü");
                         note: @tr("Her oyunun açılışında ordunun gönderilen payı.");
-                        Slider { minimum: 0.05; value <=> Hud.opt-start-ratio; changed => { root.changed(); } }
+                        Slider { label: @tr("Başlangıç saldırı gücü"); minimum: 0.05; value <=> Hud.opt-start-ratio; changed => { root.changed(); } }
                     }
                 }
                 if Hud.opt-tab == 3: VerticalLayout {
@@ -3163,7 +3184,7 @@ component SettingsCard inherits Frame {
                     OptRow {
                         name: @tr("Nehirler");
                         note: @tr("Geçmesi pahalı ve yavaş; nehir boyu altın getirir.");
-                        Cycler {
+                        Cycler { label: @tr("Nehirler");
                             options: [@tr("Yok"), @tr("Az"), @tr("Olağan"), @tr("Bol")];
                             wrap: false;
                             value <=> Hud.opt-river-density;
@@ -3173,7 +3194,7 @@ component SettingsCard inherits Frame {
                     OptRow {
                         name: @tr("İkmal hattı");
                         note: @tr("Düşman toprağında bu derinlikten sonra kayıp artar.");
-                        Cycler {
+                        Cycler { label: @tr("İkmal hattı");
                             options: [@tr("Kapalı"), @tr("Uzun"), @tr("Olağan"), @tr("Kısa")];
                             wrap: false;
                             value <=> Hud.opt-supply;
@@ -3183,7 +3204,7 @@ component SettingsCard inherits Frame {
                     OptRow {
                         name: @tr("Stratejik noktalar");
                         note: @tr("Maden, kale ve kasaba sayısı.");
-                        Cycler {
+                        Cycler { label: @tr("Stratejik noktalar");
                             options: [@tr("Az"), @tr("Olağan"), @tr("Bol")];
                             wrap: false;
                             value <=> Hud.opt-site-density;
@@ -3193,7 +3214,7 @@ component SettingsCard inherits Frame {
                     OptRow {
                         name: @tr("Zafer eşiği");
                         note: @tr("Kazanmak için gereken kara payı.");
-                        Cycler {
+                        Cycler { label: @tr("Zafer eşiği");
                             options: ["%60", "%70", "%80", "%90"];
                             wrap: false;
                             value <=> Hud.opt-win;
@@ -3203,7 +3224,7 @@ component SettingsCard inherits Frame {
                     OptRow {
                         name: @tr("Takımlar");
                         note: @tr("Takım arkadaşları süresiz müttefik; toprak birlikte sayılır.");
-                        Cycler {
+                        Cycler { label: @tr("Takımlar");
                             options: [@tr("Yok"), @tr("2 takım"), @tr("3 takım"), @tr("4 takım")];
                             wrap: false;
                             value <=> Hud.opt-teams;
@@ -3213,22 +3234,22 @@ component SettingsCard inherits Frame {
                     OptRow {
                         name: @tr("Diplomasi");
                         note: @tr("İttifak, bağış ve ambargo.");
-                        Toggle { checked <=> Hud.opt-diplomacy; toggled => { root.changed(); } }
+                        Toggle { label: @tr("Diplomasi"); checked <=> Hud.opt-diplomacy; toggled => { root.changed(); } }
                     }
                     OptRow {
                         name: @tr("Nükleer silahlar");
                         note: @tr("Füze silosu, SAM rampası, atom, hidrojen ve MIRV.");
-                        Toggle { checked <=> Hud.opt-nukes; toggled => { root.changed(); } }
+                        Toggle { label: @tr("Nükleer silahlar"); checked <=> Hud.opt-nukes; toggled => { root.changed(); } }
                     }
                     OptRow {
                         name: @tr("Ortak zafer");
                         note: @tr("Sağ kalan herkes müttefikse birlikte kazanır.");
-                        Toggle { checked <=> Hud.opt-coalition; toggled => { root.changed(); } }
+                        Toggle { label: @tr("Ortak zafer"); checked <=> Hud.opt-coalition; toggled => { root.changed(); } }
                     }
                     OptRow {
                         name: @tr("İttifak süresi");
                         note: @tr("Son dakikada uzatılabilir.");
-                        Cycler {
+                        Cycler { label: @tr("İttifak süresi");
                             options: [@tr("3 dk"), @tr("5 dk"), @tr("8 dk")];
                             wrap: false;
                             value <=> Hud.opt-alliance-len;
@@ -3238,7 +3259,7 @@ component SettingsCard inherits Frame {
                     OptRow {
                         name: @tr("İhanet bedeli");
                         note: @tr("Hain damgasının süresi ve savunmaya etkisi.");
-                        Cycler {
+                        Cycler { label: @tr("İhanet bedeli");
                             options: [@tr("Hafif"), @tr("Olağan"), @tr("Ağır")];
                             wrap: false;
                             value <=> Hud.opt-betrayal;
@@ -3265,6 +3286,9 @@ component MapTile inherits Rectangle {
     in property <bool> selected;
     callback clicked;
     callback hovered;
+    accessible-role: button;
+    accessible-label: root.entry.name;
+    accessible-action-default => { root.clicked(); }
     property <bool> hl: ta.has-hover || root.selected;
     border-width: 1px;
     border-color: root.entry.current ? Theme.accent : root.hl ? Theme.brass : Theme.line-hi;
@@ -3355,7 +3379,7 @@ component LibraryCard inherits Frame {
             spacing: 12px;
             HorizontalLayout {
                 spacing: 10px;
-                Segmented {
+                Segmented { label: @tr("HARİTA ARŞİVİ");
                     width: 300px;
                     options: [@tr("Arşivim"), "OpenFront"];
                     value <=> Hud.lib-tab;

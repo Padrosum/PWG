@@ -3719,7 +3719,7 @@ dependencies = [
 
 [[package]]
 name = "pwg-ai"
-version = "0.7.1"
+version = "1.0.0"
 dependencies = [
  "pwg-core",
  "pwg-map",
@@ -3728,10 +3728,11 @@ dependencies = [
 
 [[package]]
 name = "pwg-app"
-version = "0.7.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "glam",
+ "i-slint-backend-testing",
  "png",
  "pwg-ai",
  "pwg-audio",
@@ -3748,14 +3749,14 @@ dependencies = [
 
 [[package]]
 name = "pwg-audio"
-version = "0.7.1"
+version = "1.0.0"
 dependencies = [
  "rodio",
 ]
 
 [[package]]
 name = "pwg-core"
-version = "0.7.1"
+version = "1.0.0"
 dependencies = [
  "pwg-map",
  "ron",
@@ -3765,7 +3766,7 @@ dependencies = [
 
 [[package]]
 name = "pwg-map"
-version = "0.7.1"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3774,7 +3775,7 @@ dependencies = [
 
 [[package]]
 name = "pwg-render"
-version = "0.7.1"
+version = "1.0.0"
 dependencies = [
  "bytemuck",
  "glam",
