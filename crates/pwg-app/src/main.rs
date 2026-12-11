@@ -19,6 +19,8 @@ use slint::{Color, ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 slint::include_modules!();
 
+#[macro_use]
+mod i18n;
 mod diplo;
 mod maps;
 mod settings;
@@ -138,6 +140,8 @@ struct State {
     playback: Option<ReplayCursor>,
     /// Sistemin verdiği ölçek ve son uygulanan ölçek (arayüz ölçeği için).
     os_scale: f32,
+    /// Dil en az bir kez seçildi mi (açılışta paket seçimi için).
+    language_set: bool,
     set_scale: f32,
     /// Arka plan müziği; ses aygıtı yoksa `None`.
     music: Option<pwg_audio::Music>,
@@ -227,6 +231,7 @@ impl State {
             replay: None,
             playback: None,
             os_scale: 1.0,
+            language_set: false,
             set_scale: 0.0,
             music: None,
             sfx: None,
@@ -304,7 +309,7 @@ impl State {
         self.settings.apply_rules(&mut rules);
         let name = hud.get_name().trim().to_string();
         let name = if name.is_empty() {
-            "Komutan".into()
+            tr!("Komutan")
         } else {
             name
         };
@@ -333,9 +338,9 @@ impl State {
                 self.playback = Some(r.cursor());
                 self.enter(r.start, ui);
                 ui.global::<Hud>().set_watching(true);
-                self.toast("Tekrar: yapay zekâ aynı kararları yeniden veriyor");
+                self.toast(tr!("Tekrar: yapay zekâ aynı kararları yeniden veriyor"));
             }
-            Err(e) => self.toast(format!("Tekrar okunamadı: {e}")),
+            Err(e) => self.toast(tr!("Tekrar okunamadı: {}", e)),
         }
     }
 
@@ -477,15 +482,15 @@ impl State {
             }
             hud.set_lib_pages(pages as i32);
             if self.lib.local.is_empty() {
-                format!(
+                tr!(
                     "Arşivin boş. OpenFront sekmesinden harita indir ya da manifest.json ve map.bin \
                      içeren bir klasörü ekle. Arşiv: {}",
                     maps::maps_dir().display()
                 )
             } else if found.is_empty() {
-                "Aramaya uyan harita yok.".to_string()
+                tr!("Aramaya uyan harita yok.").to_string()
             } else {
-                format!("{} harita. Seçmek için tıkla.", self.lib.local.len())
+                tr!("{} harita. Seçmek için tıkla.", self.lib.local.len())
             }
         } else {
             self.lib.request_catalog();
@@ -531,7 +536,7 @@ impl State {
                     id: c.id.clone().into(),
                     name: maps::display_name(&c.id, &info).into(),
                     detail: if too_big {
-                        format!(
+                        tr!(
                             "{} × {} kare, çok büyük (kenar en çok {})",
                             info.width,
                             info.height,
@@ -552,15 +557,18 @@ impl State {
             hud.set_lib_pages(pages as i32);
             match &self.lib.catalog_state {
                 maps::CatalogState::Loading | maps::CatalogState::Idle => {
-                    "OpenFront harita listesi alınıyor…".to_string()
+                    tr!("OpenFront harita listesi alınıyor…").to_string()
                 }
                 maps::CatalogState::Failed(e) => {
-                    format!("Liste alınamadı: {e}. Bağlantıyı denetleyip sekmeyi yeniden aç.")
+                    tr!(
+                        "Liste alınamadı: {}. Bağlantıyı denetleyip sekmeyi yeniden aç.",
+                        e
+                    )
                 }
                 maps::CatalogState::Ready if found.is_empty() => {
-                    "Aramaya uyan harita yok.".to_string()
+                    tr!("Aramaya uyan harita yok.").to_string()
                 }
-                maps::CatalogState::Ready => format!(
+                maps::CatalogState::Ready => tr!(
                     "{} harita. Tıklayınca arşive iner. Haritalar OpenFront katkıcılarının, CC BY-SA 4.0.",
                     self.lib.catalog.len()
                 ),
@@ -597,7 +605,7 @@ impl State {
             && !info.supported()
         {
             hud.set_lib_status(
-                format!(
+                tr!(
                     "{} açılamaz: {} × {} kare, PWG en çok {} karelik kenar açar.",
                     maps::display_name(id, info),
                     info.width,
@@ -627,7 +635,7 @@ impl State {
                 hud.set_lib_open(false);
             }
             Err(e) => {
-                hud.set_lib_status(format!("{} açılamadı: {e}", m.name()).into());
+                hud.set_lib_status(tr!("{} açılamadı: {}", m.name(), e).into());
             }
         }
     }
@@ -653,7 +661,7 @@ impl State {
         for msg in msgs {
             match msg {
                 maps::Msg::Picked(Some(dir)) => {
-                    note = Some(format!("{} ekleniyor…", dir.display()));
+                    note = Some(tr!("{} ekleniyor…", dir.display()));
                     self.lib.request_import(dir);
                 }
                 maps::Msg::Imported(Ok(m)) => {
@@ -666,17 +674,14 @@ impl State {
                         .position(|l| l.id == m.id)
                         .unwrap_or(0)
                         / 12;
-                    note = Some(format!("{} arşive eklendi.", m.name()));
+                    note = Some(tr!("{} arşive eklendi.", m.name()));
                 }
-                maps::Msg::Imported(Err(e)) => note = Some(format!("Eklenemedi: {e}")),
+                maps::Msg::Imported(Err(e)) => note = Some(tr!("Eklenemedi: {}", e)),
                 maps::Msg::Downloaded(id, Err(e)) => {
-                    note = Some(format!("{id} inemedi: {e}"));
+                    note = Some(tr!("{} inemedi: {}", id, e));
                 }
                 maps::Msg::Downloaded(_, Ok(m)) => {
-                    note = Some(format!(
-                        "{} arşive indi. Seçmek için yeniden tıkla.",
-                        m.name()
-                    ));
+                    note = Some(tr!("{} arşive indi. Seçmek için yeniden tıkla.", m.name()));
                 }
                 _ => {}
             }
@@ -966,12 +971,12 @@ impl State {
                         };
                         let plan = self.plan;
                         let msg = match est {
-                            None => Err("Bu plan için sınırın ya da askerin yok".to_string()),
+                            None => Err(tr!("Bu plan için sınırın ya da askerin yok").to_string()),
                             Some(e) if !e.reaches => {
-                                Err("Eldeki askerle oraya ulaşılamıyor".to_string())
+                                Err(tr!("Eldeki askerle oraya ulaşılamıyor").to_string())
                             }
                             Some(e) if !e.affordable => {
-                                Err(format!("Asker yetmez: yaklaşık {} gerekli", fmt(e.troops)))
+                                Err(tr!("Asker yetmez: yaklaşık {} gerekli", fmt(e.troops)))
                             }
                             Some(e) => game
                                 .attack_plan(game.human, owner, plan, tile, radius, e.troops)
@@ -987,14 +992,14 @@ impl State {
                                             troops: e.troops,
                                         },
                                     );
-                                    format!(
+                                    tr!(
                                         "{}: {} asker yola çıktı, yaklaşık {} kare",
-                                        plan.name(),
+                                        crate::i18n::tr(plan.name()),
                                         fmt(e.troops),
                                         e.tiles
                                     )
                                 })
-                                .map_err(|e| capitalize(&e.to_string())),
+                                .map_err(|e| capitalize(&crate::i18n::tr(&e.to_string()))),
                         };
                         self.plan_preview = None;
                         self.hover_key = None;
@@ -1038,7 +1043,7 @@ impl State {
         };
         if let Err(e) = result {
             self.cues.push((Cue::Deny, None));
-            self.toast(capitalize(&e.to_string()));
+            self.toast(capitalize(&crate::i18n::tr(&e.to_string())));
         }
     }
 
@@ -1108,11 +1113,11 @@ impl State {
             .as_ref()
             .filter(|p| p.key == key && p.target == owner);
         let (text, state) = match preview.map(|p| p.est) {
-            None => ("Prova".to_string(), 0),
-            Some(None) => ("Sınır yok".to_string(), 2),
-            Some(Some(e)) if !e.reaches => ("Ulaşılamıyor".to_string(), 2),
-            Some(Some(e)) if !e.affordable => (format!("Yetmez, {} gerekli", fmt(e.troops)), 2),
-            Some(Some(e)) => (format!("{} asker, {} kare", fmt(e.troops), e.tiles), 1),
+            None => (tr!("Prova"), 0),
+            Some(None) => (tr!("Sınır yok").to_string(), 2),
+            Some(Some(e)) if !e.reaches => (tr!("Ulaşılamıyor").to_string(), 2),
+            Some(Some(e)) if !e.affordable => (tr!("Yetmez, {} gerekli", fmt(e.troops)), 2),
+            Some(Some(e)) => (tr!("{} asker, {} kare", fmt(e.troops), e.tiles), 1),
         };
         hud.set_preview_show(true);
         hud.set_preview_x(at.x);
@@ -1146,9 +1151,9 @@ impl State {
                     game.tick,
                     Command::Retreat { ship: ship_id },
                 );
-                self.toast("Taşıma gemisi geri çekiliyor")
+                self.toast(tr!("Taşıma gemisi geri çekiliyor"))
             }
-            Err(e) => self.toast(capitalize(&e.to_string())),
+            Err(e) => self.toast(capitalize(&crate::i18n::tr(&e.to_string()))),
         }
     }
 
@@ -1169,6 +1174,7 @@ impl State {
         hud.set_opt_motion(s.motion as i32);
         hud.set_opt_colorblind(s.colorblind);
         hud.set_opt_ui_scale(s.ui_scale as i32);
+        hud.set_opt_language(s.language as i32);
         hud.set_opt_autosave(s.autosave as i32);
         hud.set_opt_start_ratio(s.start_ratio);
         hud.set_opt_river_density(s.river_density as i32);
@@ -1203,6 +1209,7 @@ impl State {
             motion: hud.get_opt_motion().clamp(0, 2) as u8,
             colorblind: hud.get_opt_colorblind(),
             ui_scale: hud.get_opt_ui_scale().clamp(0, 4) as u8,
+            language: hud.get_opt_language().clamp(0, 1) as u8,
             autosave: hud.get_opt_autosave().clamp(0, 3) as u8,
             start_ratio: hud.get_opt_start_ratio(),
             river_density: hud.get_opt_river_density().clamp(0, 3) as u8,
@@ -1224,19 +1231,27 @@ impl State {
             self.map_dirty = true;
             self.labels_at = Instant::now() - Duration::from_secs(1);
         }
+        // Dil: Rust tarafındaki kalıcı metinleri de yenile.
+        if self.settings.language != before.language && self.game.is_none() {
+            hud.set_preview_caption(preview_caption(self).into());
+        }
         // Nehir yoğunluğu haritayı değiştirir: menüdeki önizlemeyi yenile.
         if self.settings.river_density != before.river_density && self.game.is_none() {
             self.regenerate_preview(hud.get_map_size() as usize);
             hud.set_preview_caption(preview_caption(self).into());
         }
         if let Err(e) = self.settings.save() {
-            self.toast(format!("Ayarlar yazılamadı: {e}"));
+            self.toast(tr!("Ayarlar yazılamadı: {}", e));
         }
     }
 
     /// Ses ve pencere ayarlarını uygular; görüntü ayarları her karede okunur.
     fn apply_settings(&mut self, ui: &AppWindow) {
         let s = self.settings.clone();
+        if crate::i18n::language() != s.language || !self.language_set {
+            crate::i18n::set_language(s.language);
+            self.language_set = true;
+        }
         if let Some(m) = self.music.as_mut() {
             m.set_volume(s.music_volume);
             if m.enabled() != s.music_on {
@@ -1286,14 +1301,14 @@ impl State {
             Ok(())
         })();
         match res {
-            Ok(()) => self.toast("Oyun kaydedildi"),
-            Err(e) => self.toast(format!("Kayıt başarısız: {e}")),
+            Ok(()) => self.toast(tr!("Oyun kaydedildi")),
+            Err(e) => self.toast(tr!("Kayıt başarısız: {}", e)),
         }
     }
 
     fn load(&mut self, ui: &AppWindow) {
         let Ok(text) = std::fs::read_to_string(save_path()) else {
-            self.toast("Kayıt bulunamadı");
+            self.toast(tr!("Kayıt bulunamadı"));
             return;
         };
         match ron::from_str::<Game>(&text) {
@@ -1310,9 +1325,9 @@ impl State {
                     });
                 self.playback = None;
                 self.enter(game, ui);
-                self.toast("Kayıt yüklendi");
+                self.toast(tr!("Kayıt yüklendi"));
             }
-            Err(e) => self.toast(format!("Kayıt okunamadı: {e}")),
+            Err(e) => self.toast(tr!("Kayıt okunamadı: {}", e)),
         }
     }
 
@@ -1343,7 +1358,7 @@ impl State {
                 && !c.apply_pending(game)
             {
                 self.toast = Some((
-                    "Tekrar ayrıştı: kayıttaki bir komut uygulanamadı".into(),
+                    tr!("Tekrar ayrıştı: kayıttaki bir komut uygulanamadı"),
                     Instant::now(),
                 ));
             }
@@ -1353,7 +1368,7 @@ impl State {
                 && id != game.human
                 && let Some(p) = game.player(id)
             {
-                self.toast = Some((format!("{} haritadan silindi", p.name), Instant::now()));
+                self.toast = Some((tr!("{} haritadan silindi", p.name), Instant::now()));
                 self.cues.push((Cue::Eliminated, None));
             }
             for e in game.take_events() {
@@ -1384,7 +1399,7 @@ impl State {
         {
             self.autosave_at = Instant::now();
             self.save();
-            self.toast("Otomatik kaydedildi");
+            self.toast(tr!("Otomatik kaydedildi"));
         }
         if n > 0 {
             self.owners_dirty = true;
@@ -2006,42 +2021,46 @@ impl State {
             hud.set_ship_retreating(ship.is_retreating());
             hud.set_ship_title(
                 if ship.is_warship() {
-                    "Savaş gemisi"
+                    tr!("Savaş gemisi")
                 } else if ship.is_trade() {
-                    "Ticaret gemisi"
+                    tr!("Ticaret gemisi")
                 } else {
-                    "Taşıma gemisi"
+                    tr!("Taşıma gemisi")
                 }
                 .into(),
             );
-            hud.set_ship_owner(owner_p.map_or("Bilinmiyor", |p| p.name.as_str()).into());
+            hud.set_ship_owner(
+                owner_p
+                    .map_or_else(|| tr!("Bilinmiyor"), |p| p.name.clone())
+                    .into(),
+            );
             hud.set_ship_color(color(owner_p.map_or(0xffffff, |p| p.color)));
             hud.set_ship_hp(format!("{:.0} / {:.0}", ship.hp.max(0.0), ship.max_hp).into());
             hud.set_ship_hp_frac((ship.hp / ship.max_hp.max(1.0)).clamp(0.0, 1.0));
             let meta = if ship.is_warship() {
                 let vet = ship.veterancy();
                 let stars = "★".repeat(vet as usize);
-                format!(
-                    "{}{}, {} batırma, menzil {:.0}, hasar {:.0}",
-                    Ship::veterancy_title(vet),
+                tr!(
+                    "{}{}, {} batırma, menzil {}, hasar {}",
+                    crate::i18n::tr(Ship::veterancy_title(vet)),
                     if stars.is_empty() {
                         String::new()
                     } else {
                         format!(" {stars}")
                     },
                     ship.kills(),
-                    ship.effective_range(&game.rules),
-                    ship.effective_damage(&game.rules),
+                    format!("{:.0}", ship.effective_range(&game.rules)),
+                    format!("{:.0}", ship.effective_damage(&game.rules))
                 )
             } else if ship.is_trade() {
                 trade_meta(game, ship)
             } else {
                 let status = if ship.is_retreating() {
-                    "Geri çekiliyor"
+                    tr!("Geri çekiliyor")
                 } else {
-                    "Çıkarma seferinde"
+                    tr!("Çıkarma seferinde")
                 };
-                format!("{} asker, {}", fmt(ship.troops()), status.to_lowercase())
+                tr!("{} asker, {}", fmt(ship.troops()), status.to_lowercase())
             };
             hud.set_ship_meta(meta.into());
 
@@ -2121,38 +2140,38 @@ impl State {
             hud.set_hover_y(pos.y);
             hud.set_hover_color(color(owner_p.map_or(0xffffff, |p| p.color)));
             let title = if s.is_warship() {
-                format!("Savaş gemisi ({})", owner_p.map_or("", |p| p.name.as_str()))
+                tr!("Savaş gemisi ({})", owner_p.map_or("", |p| p.name.as_str()))
             } else if s.is_trade() {
-                format!(
+                tr!(
                     "Ticaret gemisi ({})",
                     owner_p.map_or("", |p| p.name.as_str())
                 )
             } else {
-                format!(
+                tr!(
                     "Taşıma gemisi ({})",
                     owner_p.map_or("", |p| p.name.as_str())
                 )
             };
             let detail = if s.is_warship() {
-                format!(
-                    "{:.0}/{:.0} can, {}, {} batırma",
-                    s.hp.max(0.0),
-                    s.max_hp,
-                    Ship::veterancy_title(s.veterancy()),
+                tr!(
+                    "{}/{} can, {}, {} batırma",
+                    format!("{:.0}", s.hp.max(0.0)),
+                    format!("{:.0}", s.max_hp),
+                    crate::i18n::tr(Ship::veterancy_title(s.veterancy())),
                     s.kills()
                 )
             } else if s.is_trade() {
                 trade_meta(game, s)
             } else {
-                format!(
-                    "{} asker, {:.0}/{:.0} can{}",
+                tr!(
+                    "{} asker, {}/{} can{}",
                     fmt(s.troops()),
-                    s.hp.max(0.0),
-                    s.max_hp,
+                    format!("{:.0}", s.hp.max(0.0)),
+                    format!("{:.0}", s.max_hp),
                     if s.is_retreating() {
-                        ", geri çekiliyor"
+                        tr!(", geri çekiliyor")
                     } else {
-                        ""
+                        String::new()
                     }
                 )
             };
@@ -2170,43 +2189,49 @@ impl State {
                 hud.set_hover_x(pos.x);
                 hud.set_hover_y(pos.y);
                 let terrain_name = match game.map.terrain(t) {
-                    Terrain::Highland => "Yayla",
-                    Terrain::Mountain => "Dağ",
-                    Terrain::Impassable => "Geçilmez zirve",
-                    _ => "Ova",
+                    Terrain::Highland => tr!("Yayla"),
+                    Terrain::Mountain => tr!("Dağ"),
+                    Terrain::Impassable => tr!("Geçilmez zirve"),
+                    _ => tr!("Ova"),
                 };
                 let terrain = if game.map.is_impassable(t) {
                     terrain_name.to_string()
                 } else {
-                    format!("{terrain_name} {}", game.map.magnitude(t))
+                    tr!("{} {}", terrain_name, game.map.magnitude(t))
                 };
                 let structure = game.unit_at(t).map(|u| match u.kind {
-                    UnitKind::City => ", şehir",
-                    UnitKind::DefensePost => ", savunma noktası",
-                    UnitKind::Port => ", liman",
-                    UnitKind::MissileSilo => ", füze silosu",
-                    UnitKind::SamLauncher => ", SAM rampası",
+                    UnitKind::City => tr!(", şehir"),
+                    UnitKind::DefensePost => tr!(", savunma noktası"),
+                    UnitKind::Port => tr!(", liman"),
+                    UnitKind::MissileSilo => tr!(", füze silosu"),
+                    UnitKind::SamLauncher => tr!(", SAM rampası"),
                 });
                 let site = game.site_at(t).map(|st| match st.kind {
-                    SiteKind::Mine => format!(
-                        ", altın madeni (+{:.0} altın/sn)",
-                        game.rules.mine_gold_per_tick * game.rules.tick_hz as f64
+                    SiteKind::Mine => tr!(
+                        ", altın madeni (+{} altın/sn)",
+                        format!(
+                            "{:.0}",
+                            game.rules.mine_gold_per_tick * game.rules.tick_hz as f64
+                        )
                     ),
-                    SiteKind::Fort => format!(", kale ({} kare savunma)", game.rules.fort_range),
-                    SiteKind::Town => format!(
+                    SiteKind::Fort => tr!(", kale ({} kare savunma)", game.rules.fort_range),
+                    SiteKind::Town => tr!(
                         ", kasaba (+{} asker sınırı)",
                         fmt(game.rules.town_troop_cap)
                     ),
                 });
                 let river = if game.map.is_river(t) {
-                    format!(
-                        ", nehir (+{:.0} altın/sn)",
-                        game.rules.river_gold_per_tile * game.rules.tick_hz as f64
+                    tr!(
+                        ", nehir (+{} altın/sn)",
+                        format!(
+                            "{:.0}",
+                            game.rules.river_gold_per_tile * game.rules.tick_hz as f64
+                        )
                     )
                 } else {
                     String::new()
                 };
-                let terrain = format!("{terrain}{river}{}", site.unwrap_or_default());
+                let terrain = tr!("{}{}{}", terrain, river, site.unwrap_or_default());
 
                 // Bu kareye benim saldırım nasıl işler: eğim ve savunma çarpanı.
                 let note = if game.phase == GamePhase::Playing
@@ -2219,24 +2244,25 @@ impl State {
                         .map_or((1.0, 1.0), |o| game.defense_modifiers(t, o));
                     let mut parts = Vec::new();
                     if slope > 1.01 {
-                        parts.push(format!("yokuş yukarı ×{slope:.1} kayıp"));
+                        parts.push(tr!("yokuş yukarı ×{} kayıp", format!("{:.1}", slope)));
                     } else if slope < 0.99 {
-                        parts.push(format!("yokuş aşağı ×{slope:.2} kayıp"));
+                        parts.push(tr!("yokuş aşağı ×{} kayıp", format!("{:.2}", slope)));
                     }
                     if let Some(o) = game.owner_at(t)
                         && game.is_traitor(o)
                     {
-                        parts.push(
-                            format!("hain, ×{} kayıp", game.rules.traitor_defense_mult)
-                                .replace('.', ","),
-                        );
+                        parts.push(crate::i18n::decimal(tr!(
+                            "hain, ×{} kayıp",
+                            game.rules.traitor_defense_mult
+                        )));
                     } else if def > 1.01 {
-                        parts.push(format!("tahkimat ×{def:.0} kayıp"));
+                        parts.push(tr!("tahkimat ×{} kayıp", format!("{:.0}", def)));
                     }
                     if game.map.is_river(t) {
-                        parts.push(format!(
-                            "nehir geçişi ×{:.1} kayıp, ×{:.0} süre",
-                            game.rules.river_loss_mult, game.rules.river_speed_mult
+                        parts.push(tr!(
+                            "nehir geçişi ×{} kayıp, ×{} süre",
+                            format!("{:.1}", game.rules.river_loss_mult),
+                            format!("{:.0}", game.rules.river_speed_mult)
                         ));
                     }
                     if let Some((depth, f)) = game
@@ -2245,17 +2271,17 @@ impl State {
                         && game.rules.supply_range > 0
                     {
                         if f > 1.01 {
-                            parts.push(format!("ikmal {depth} kare, ×{f:.1} kayıp"));
+                            parts.push(tr!("ikmal {} kare, ×{} kayıp", depth, format!("{:.1}", f)));
                         } else {
-                            parts.push(format!("ikmal {depth}/{} kare", game.rules.supply_range));
+                            parts.push(tr!("ikmal {}/{} kare", depth, game.rules.supply_range));
                         }
                     }
                     if game.owner_at(t).is_some_and(|o| game.allied(game.human, o)) {
-                        "Müttefikin: saldıramazsın. Sağ tık diplomasi.".to_string()
+                        tr!("Müttefikin: saldıramazsın. Sağ tık diplomasi.").to_string()
                     } else if parts.is_empty() {
                         String::new()
                     } else {
-                        format!("Saldırırsan: {}", parts.join(", "))
+                        tr!("Saldırırsan: {}", parts.join(", "))
                     }
                 } else {
                     String::new()
@@ -2266,18 +2292,18 @@ impl State {
                         hud.set_hover_title(p.name.as_str().into());
                         hud.set_hover_color(color(p.color));
                         hud.set_hover_detail(
-                            format!(
+                            tr!(
                                 "{} asker, {} toprak, {}{}",
                                 fmt(p.troops),
                                 pct(p.tiles as f64 / land),
                                 terrain,
-                                structure.unwrap_or("")
+                                structure.clone().unwrap_or_default()
                             )
                             .into(),
                         );
                     }
                     None => {
-                        hud.set_hover_title("Tarafsız toprak".into());
+                        hud.set_hover_title(tr!("Tarafsız toprak").into());
                         hud.set_hover_color(Color::from_rgb_u8(0x8a, 0x8f, 0x70));
                         hud.set_hover_detail(terrain.into());
                     }
@@ -2319,7 +2345,7 @@ impl State {
                 Some(match winner {
                     Some(_) if joint && game.winners().contains(&game.human) => (
                         1,
-                        format!(
+                        tr!(
                             "{} içinde birlikte kazandınız. Ortakların: {}.",
                             clock(game.tick),
                             partners(game.human)
@@ -2327,23 +2353,22 @@ impl State {
                     ),
                     Some(w) if w.id == game.human => (
                         1,
-                        format!(
-                            "Kara karelerinin %{:.0}'ini {} içinde aldın.",
-                            game.rules.win_land_ratio * 100.0,
+                        tr!(
+                            "Kara karelerinin %{}'ini {} içinde aldın.",
+                            format!("{:.0}", game.rules.win_land_ratio * 100.0),
                             clock(game.tick)
                         ),
                     ),
-                    Some(w) if joint => (
-                        2,
-                        format!("Koalisyon kazandı: {}, {}.", w.name, partners(w.id)),
-                    ),
-                    Some(w) => (2, format!("{} dünyayı ele geçirdi.", w.name)),
-                    None => (2, "Oyun bitti.".into()),
+                    Some(w) if joint => {
+                        (2, tr!("Koalisyon kazandı: {}, {}.", w.name, partners(w.id)))
+                    }
+                    Some(w) => (2, tr!("{} dünyayı ele geçirdi.", w.name)),
+                    None => (2, tr!("Oyun bitti.")),
                 })
             } else if !me.alive {
                 Some((
                     2,
-                    format!(
+                    tr!(
                         "{} sonra son toprağın da düştü. Savaş sensiz sürüyor.",
                         clock(game.tick)
                     ),
@@ -2383,7 +2408,7 @@ impl State {
         let mut codes = Vec::new();
         let (title, rgb) = if !game.map.is_land(tile) {
             codes.push(Tool::code(Some(Tool::Warship)));
-            ("Deniz".to_string(), 0x4a7fa8)
+            (tr!("Deniz").to_string(), 0x4a7fa8)
         } else if owner == Some(game.human) {
             for t in [Tool::City, Tool::DefensePost, Tool::Port] {
                 codes.push(Tool::code(Some(t)));
@@ -2409,7 +2434,7 @@ impl State {
             }
             match p {
                 Some(p) => (p.name.clone(), p.color),
-                None => ("Tarafsız toprak".to_string(), 0xddd5c1),
+                None => (tr!("Tarafsız toprak").to_string(), 0xddd5c1),
             }
         };
         self.radial = Some(Radial {
@@ -2506,9 +2531,9 @@ impl State {
                                             water: tile,
                                         },
                                     );
-                                    self.toast("Devriye noktası taşındı")
+                                    self.toast(tr!("Devriye noktası taşındı"))
                                 }
-                                Err(e) => self.toast(capitalize(&e.to_string())),
+                                Err(e) => self.toast(capitalize(&crate::i18n::tr(&e.to_string()))),
                             }
                         } else {
                             self.selected_ship = None;
@@ -2537,11 +2562,11 @@ fn fmt(n: f64) -> String {
     } else {
         format!("{n:.0}")
     };
-    s.replace('.', ",")
+    i18n::decimal(s)
 }
 
 fn pct(f: f64) -> String {
-    format!("%{:.1}", f * 100.0).replace('.', ",")
+    tr!("%{}", i18n::decimal(format!("{:.1}", f * 100.0)))
 }
 
 fn clock(tick: u64) -> String {
@@ -2612,12 +2637,12 @@ fn key(state: &mut State, ui: &AppWindow, text: &str) -> bool {
                 hud.set_opt_music_on(on);
                 let _ = state.settings.save();
                 if on {
-                    "Müzik açık"
+                    tr!("Müzik açık")
                 } else {
-                    "Müzik kapalı"
+                    tr!("Müzik kapalı")
                 }
             }
-            None => "Ses aygıtı bulunamadı",
+            None => tr!("Ses aygıtı bulunamadı"),
         };
         state.toast(msg);
         return true;
@@ -2865,7 +2890,7 @@ fn main() -> anyhow::Result<()> {
     on!(on_watch_replay, |s, ui| s.watch_replay(&ui));
     on!(on_open_support, |s, _ui| {
         if let Err(e) = open_url(SUPPORT_URL) {
-            s.toast(format!("Tarayıcı açılamadı ({e}): {SUPPORT_URL}"));
+            s.toast(tr!("Tarayıcı açılamadı ({}): {}", e, SUPPORT_URL));
         }
     });
     on!(on_quit, |s, _ui| {
@@ -2950,7 +2975,12 @@ fn main() -> anyhow::Result<()> {
     on!(on_key, |s, ui, text| key(s, &ui, text.as_str()));
     on!(on_settings_changed, |s, ui| s.settings_changed(&ui));
     on!(on_settings_reset, |s, ui| {
-        State::push_settings(&Settings::default(), &ui.global::<Hud>());
+        // Dil sıfırlanmaz: yanlışlıkla tıklayan okuyamadığı dile düşmesin.
+        let defaults = Settings {
+            language: s.settings.language,
+            ..Settings::default()
+        };
+        State::push_settings(&defaults, &ui.global::<Hud>());
         s.settings_changed(&ui);
     });
 
@@ -3070,24 +3100,25 @@ fn event_cue(me: PlayerId, e: DiploEvent) -> Option<(Cue, Option<u32>)> {
 
 /// Kutucuktaki boy ve ulus satırı.
 fn map_detail(info: &pwg_map::MapInfo) -> String {
-    let mut s = format!("{} × {} kare", info.width, info.height);
+    let mut s = tr!("{} × {} kare", info.width, info.height);
     if info.nations > 0 {
-        s.push_str(&format!(", {} ulus noktası", info.nations));
+        s.push_str(&tr!(", {} ulus noktası", info.nations));
     }
     s
 }
 
 fn preview_caption(s: &State) -> String {
     if let (Some(m), Some((_, name))) = (&s.preview, &s.custom_id) {
-        return format!(
-            "{name}: {} × {} kare, {} kara karesi. Harita OpenFront, CC BY-SA 4.0",
+        return tr!(
+            "{}: {} × {} kare, {} kara karesi. Harita OpenFront, CC BY-SA 4.0",
+            name,
             m.width(),
             m.height(),
-            fmt(m.land_count() as f64),
+            fmt(m.land_count() as f64)
         );
     }
     match &s.preview {
-        Some(m) => format!(
+        Some(m) => tr!(
             "{} × {} kare, {} kara karesi, tohum {}",
             m.width(),
             m.height(),
@@ -3106,12 +3137,12 @@ fn trade_meta(game: &Game, s: &Ship) -> String {
             .map_or("?".to_string(), |p| p.name.clone()),
         _ => String::new(),
     };
-    format!(
-        "{} altınlık yük, varış limanı: {}, {:.0}/{:.0} can",
+    tr!(
+        "{} altınlık yük, varış limanı: {}, {}/{} can",
         fmt(s.cargo()),
         dest,
-        s.hp.max(0.0),
-        s.max_hp
+        format!("{:.0}", s.hp.max(0.0)),
+        format!("{:.0}", s.max_hp)
     )
 }
 

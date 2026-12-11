@@ -79,4 +79,10 @@ Amazon Nehri 5536 × 276).
   - [x] Çizim tarafı (`cargo run --release -p pwg-render --example frame_bench`): 2048 × 1024, 1920 × 1080 hedef, tümleşik AMD Renoir. Kare (çizim + sahiplik/değişim yüklemesi) ortalama 2,3 ms, en kötü 3,3 ms; küçük harita 0,3 ms, etiket taraması 2,9 ms. En kötü tick ile aynı kareye düşse de ~11 ms, 60 FPS bütçesinin (16,7 ms) içinde
   - [x] Denge geçişi (`cargo run --release -p pwg-ai --example balance_lab -- 32`): insanın yerine Normal profilli referans oyuncu, orta harita, 8 ulus, 3 kabile, 32 tohum. Referansın kazanma oranı Kolay/Normal/Zor/Acımasız 100/69/22/3'ten 100/72/38/16'ya; basamaklar artık eşit (~30 puan). Değişen: ulus ordu çarpanı Zor ×1 → ×0,9, Acımasız ×1,25 → ×1. Oyunlar 7-10 dakikada biter, kabile hiç kazanmaz
 - [ ] Erişilebilirlik ve yerelleştirme altyapısı
+  - [x] Yerelleştirme: Slint `@tr` + gettext kataloğu (derlemeye gömülü), Rust tarafında aynı katalogdan `tr!`. Türkçe ve İngilizce (439 metin), Ayarlar > Oyun > Dil anında değişir; ondalık ayırıcı ve yüzde dile göre. `lang/guncelle.py` kataloğu koddan yeniler ve denetler
+  - [x] Renk körü paleti, arayüz ölçeği, hareketi azaltma, tam klavye denetimi (v0.7)
+  - [ ] Ekran okuyucu: özel düğme ve seçicilere `accessible-role` / `accessible-label`
 - [ ] Paketlenmiş sürüm, imzalı etiketler
+  - [x] AppImage sürümü (v0.7.1, GitHub)
+  - [x] Etiketler SSH anahtarıyla imzalanır (`tag.gpgSign`, depo yerel ayarı)
+  - [ ] İmza anahtarı GitHub'a eklenince etiketler "Verified" görünür

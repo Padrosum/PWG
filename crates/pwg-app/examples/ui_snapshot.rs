@@ -39,6 +39,10 @@ fn main() -> anyhow::Result<()> {
     window.set_size(PhysicalSize::new(w, h));
     let ui = AppWindow::new()?;
     ui.show()?;
+    // Dil: PWG_SNAP_LANG=en (varsayılan Türkçe).
+    // Sistem dili (LANG) kendiliğinden seçilmesin: uygulama gibi açıkça seç.
+    let lang = if std::env::var("PWG_SNAP_LANG").is_ok_and(|l| l == "en") { "en" } else { "" };
+    slint::select_bundled_translation(lang).map_err(|e| anyhow::anyhow!("{e}"))?;
     let hud = ui.global::<Hud>();
     hud.set_seed("2026".into());
     hud.set_preview_caption("1024 × 640 kare, 268.512 kara karesi, tohum 2026".into());

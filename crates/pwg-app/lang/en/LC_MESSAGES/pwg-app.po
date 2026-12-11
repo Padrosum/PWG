@@ -1,0 +1,1321 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+
+msgid "Komutan"
+msgstr "Commander"
+
+msgid "Şehir"
+msgstr "City"
+
+msgid "Savunma"
+msgstr "Defense"
+
+msgid "Liman"
+msgstr "Port"
+
+msgid "Savaş g."
+msgstr "Warship"
+
+msgid "Çıkarma"
+msgstr "Landing"
+
+msgid "Silo"
+msgstr "Silo"
+
+msgid "Atom"
+msgstr "Atom"
+
+msgid "Hidrojen"
+msgstr "Hydrogen"
+
+msgid "Diplomasi"
+msgstr "Diplomacy"
+
+msgid "Yayıl"
+msgstr "Spread"
+
+msgid "Hücum"
+msgstr "Strike"
+
+msgid "Bölge"
+msgstr "Zone"
+
+msgid " asker"
+msgstr " troops"
+
+msgid " güç"
+msgstr " strength"
+
+msgid "prova ile"
+msgstr "by dry run"
+
+msgid "Kendi toprağında bir kare seç. Şehir ordu sınırını +250K artırır."
+msgstr "Pick a tile in your own land. A city raises your army cap by +250K."
+
+msgid "Sınıra yakın bir kare seç. 30 kare içinde saldırıları 5 kat pahalı, 3 kat yavaş yapar."
+msgstr "Pick a tile near the border. Within 30 tiles, attacks cost 5× more and move 3× slower."
+
+msgid "Denize bakan bir kıyı karesi seç. Liman savaş gemisi üretir ve altın getirir."
+msgstr "Pick a coastal tile facing the sea. A port builds warships and earns gold."
+
+msgid "Devriye için gezilebilir bir su karesi seç. Tamamlanmış limandan çıkar."
+msgstr "Pick a navigable water tile to patrol. It sails from a finished port."
+
+msgid "Çıkarma için hedef kıyıya tıkla: seçilen güçle taşıma gemisi kalkar."
+msgstr "Click a target shore to land: a transport sails with the chosen strength."
+
+msgid "İç bölgede bir kare seç. Silo nükleer silah fırlatır, her atıştan sonra 30 sn dolar."
+msgstr "Pick an inland tile. A silo launches nuclear weapons and reloads for 30 s after each shot."
+
+msgid "Korumak istediğin bölgeye kur. SAM 70 kare içine düşecek atom ve hidrojen bombasını vurur."
+msgstr "Build it where you want cover. A SAM shoots down atom and hydrogen bombs falling within 70 tiles."
+
+msgid "Hedefe tıkla. Atom bombası 8 karelik merkezi siler, 18 kareye kadar hasar ve serpinti."
+msgstr "Click a target. An atom bomb wipes an 8-tile core, with damage and fallout up to 18 tiles."
+
+msgid "Hedefe tıkla. Hidrojen bombası 24 karelik merkezi siler, 42 kareye kadar etkiler."
+msgstr "Click a target. A hydrogen bomb wipes a 24-tile core and reaches 42 tiles."
+
+msgid "Bir ülkeye tıkla. MIRV yolun yarısında onlarca başlığa bölünür; SAM durduramaz."
+msgstr "Click a country. A MIRV splits into dozens of warheads halfway; SAMs cannot stop it."
+
+msgid "İttifak, bağış, ambargo ve ulusun sana bakışı."
+msgstr "Alliances, gifts, embargoes and the nation's view of you."
+
+msgid "Cephe bütün sınırda ilerler, buraya eğilir."
+msgstr "The front advances along the whole border, leaning here."
+
+msgid "Dar koridorla buraya yüklenir, alınca durur."
+msgstr "Pushes here through a narrow corridor and stops once taken."
+
+msgid "Bu çevreyi alır ve durur, artan asker döner."
+msgstr "Takes this area and stops; spare troops return."
+
+msgid "Savunma noktası"
+msgstr "Defense post"
+
+msgid "Maden"
+msgstr "Mine"
+
+msgid "Kale"
+msgstr "Fort"
+
+msgid "Kasaba"
+msgstr "Town"
+
+msgid "Savaş gemisi"
+msgstr "Warship"
+
+msgid "Taşıma"
+msgstr "Transport"
+
+msgid "Tekrar izleniyor"
+msgstr "Watching replay"
+
+msgid "Doğma evresi"
+msgstr "Spawn phase"
+
+msgid "Harekât sürüyor"
+msgstr "Campaign under way"
+
+msgid "Harekât bitti"
+msgstr "Campaign over"
+
+msgid "Asker"
+msgstr "Troops"
+
+msgid "Altın"
+msgstr "Gold"
+
+msgid "Toprak"
+msgstr "Land"
+
+msgid "Saldırı altında"
+msgstr "Under attack"
+
+msgid " cephe"
+msgstr " fronts"
+
+msgid "Menü"
+msgstr "Menu"
+
+msgid "KOMUTA"
+msgstr "COMMAND"
+
+msgid "Saldırı planı"
+msgstr "Attack plan"
+
+msgid "Küçük"
+msgstr "Small"
+
+msgid "Orta"
+msgstr "Medium"
+
+msgid "Büyük"
+msgstr "Large"
+
+msgid "Saldırı gücü"
+msgstr "Attack strength"
+
+msgid "Cephe bütün sınırda ilerler, tıkladığın yere eğilir. Shift + tekerlek gücü değiştirir."
+msgstr "The front advances along the whole border, leaning where you click. Shift + wheel changes strength."
+
+msgid "Dar koridorla tıkladığın yere yüklenir, alınca durur. Gereken asker hedefte görünür."
+msgstr "Pushes through a narrow corridor to where you click and stops once taken. Required troops show at the target."
+
+msgid "Tıkladığın çevreyi alır ve durur, artan asker döner. Gereken asker hedefte görünür."
+msgstr "Takes the area you click and stops; spare troops return. Required troops show at the target."
+
+msgid "İnşa ve donanma"
+msgstr "Build and navy"
+
+msgid "Stratejik"
+msgstr "Strategic"
+
+msgid "silo yok"
+msgstr "no silo"
+
+msgid " silo hazır"
+msgstr " silos ready"
+
+msgid "SAVAŞ GEMİSİ"
+msgstr "WARSHIP"
+
+msgid "DENİZ ARACI"
+msgstr "VESSEL"
+
+msgid "Gövde"
+msgstr "Hull"
+
+msgid "Geri çekil"
+msgstr "Retreat"
+
+msgid "Suda sağ tıklayarak devriye bölgesini taşıyabilirsin."
+msgstr "Right-click on water to move the patrol area."
+
+msgid "DİPLOMASİ"
+msgstr "DIPLOMACY"
+
+msgid "Sana bakışı"
+msgstr "View of you"
+
+msgid "Kabileler ittifak kurmaz, limanları ve ticaretleri yoktur."
+msgstr "Tribes make no alliances and have no ports or trade."
+
+msgid "Ambargoyu kaldır"
+msgstr "Lift embargo"
+
+msgid "Ambargo koy"
+msgstr "Embargo"
+
+msgid "Altın: "
+msgstr "Gold: "
+
+msgid "Asker: "
+msgstr "Troops: "
+
+msgid "Eminim, ittifakı boz"
+msgstr "I'm sure, break it"
+
+msgid "İttifakı boz"
+msgstr "Break alliance"
+
+msgid "İhanet: bir süre hain sayılırsın, savunman zayıflar, herkesin gözünde düşersin."
+msgstr "Betrayal: you are branded a traitor for a while, your defense weakens and everyone thinks less of you."
+
+msgid " ittifakı uzatmak istiyor"
+msgstr " wants to extend the alliance"
+
+msgid " ittifak öneriyor"
+msgstr " proposes an alliance"
+
+msgid " sn içinde cevap ver"
+msgstr " s to answer"
+
+msgid " teklif daha var"
+msgstr " more offers"
+
+msgid "Kabul"
+msgstr "Accept"
+
+msgid "Reddet"
+msgstr "Decline"
+
+msgid "SANİYELİK GELİR"
+msgstr "INCOME PER SECOND"
+
+msgid "Toprak geliri ülke büyüdükçe azalarak artar. Ticaret, limanlar arası seferlerin son iki dakikalık ortalamasıdır."
+msgstr "Land income grows ever more slowly as the country grows. Trade is the average of the last two minutes of port-to-port voyages."
+
+msgid "LİDERLER"
+msgstr "LEADERS"
+
+msgid "takım"
+msgstr "team"
+
+msgid "müttefik"
+msgstr "ally"
+
+msgid "hain"
+msgstr "traitor"
+
+msgid "HARİTA"
+msgstr "MAP"
+
+msgid "Komut seç"
+msgstr "Pick a command"
+
+msgid "Başlangıç noktanı seç"
+msgstr "Pick your starting point"
+
+msgid "Bir kara parçasına tıkla. Ova hızlı, dağ güvenli."
+msgstr "Click a piece of land. Plains are fast, mountains safe."
+
+msgid "DURAKLATILDI"
+msgstr "PAUSED"
+
+msgid "ZAFER"
+msgstr "VICTORY"
+
+msgid "YENİLGİ"
+msgstr "DEFEAT"
+
+msgid "DÜNYA SENİN"
+msgstr "THE WORLD IS YOURS"
+
+msgid "CEPHE ÇÖKTÜ"
+msgstr "THE FRONT COLLAPSED"
+
+msgid "Yeni oyun"
+msgstr "New game"
+
+msgid "Haritayı izle"
+msgstr "Watch the map"
+
+msgid "Devam et"
+msgstr "Resume"
+
+msgid "Kaydet"
+msgstr "Save"
+
+msgid "Ayarlar"
+msgstr "Settings"
+
+msgid "Kısayollar"
+msgstr "Shortcuts"
+
+msgid "Ana menü"
+msgstr "Main menu"
+
+msgid "ya da fareyle seç, Enter onaylar"
+msgstr "or pick with the mouse, Enter confirms"
+
+msgid "NASIL OYNANIR"
+msgstr "HOW TO PLAY"
+
+msgid "Kara karelerinin %80'ini alan kazanır (ayarlardan değişir). Ordun toprağınla büyür; şehirler sınırını yükseltir. Madenler altın, kaleler savunma, kasabalar asker sınırı verir. Dağa yokuş yukarı saldırmak pahalı ve yavaştır; karlı zirveler geçilmez. Nehir geçmek pahalıdır ama nehir boyu altın getirir. Düşman toprağında derinleştikçe ikmal uzar; ele geçirdiğin kasaba ve kale ileri üs olur. Uluslarla süreli ittifak kurabilir, altın ve asker gönderebilir, ambargo koyabilirsin. İttifakı bozmak ihanettir."
+msgstr "Whoever takes 80% of the land tiles wins (adjustable in settings). Your army grows with your land; cities raise its cap. Mines give gold, forts defense, towns troop cap. Attacking uphill is costly and slow; snowy peaks are impassable. Crossing rivers is costly, but riverbanks earn gold. The deeper you go into enemy land, the longer your supply line; captured towns and forts become forward bases. You can make timed alliances with nations, send gold and troops, and impose embargoes. Breaking an alliance is betrayal."
+
+msgid "Sol tık"
+msgstr "Left click"
+
+msgid "Seçili planla saldır: cephe tıklanan noktaya ilerler"
+msgstr "Attack with the selected plan: the front advances to the clicked point"
+
+msgid "Sağ tık"
+msgstr "Right click"
+
+msgid "Komuta halkası: yerine göre inşa, saldırı, diplomasi, nükleer"
+msgstr "Command ring: build, attack, diplomacy or nuclear, depending on the spot"
+
+msgid "Halkada"
+msgstr "In the ring"
+
+msgid "Üstüne gel ve tıkla; tekerlek ya da ok tuşlarıyla dolaş, Enter seçer"
+msgstr "Hover and click; cycle with the wheel or arrow keys, Enter selects"
+
+msgid "Sürükle"
+msgstr "Drag"
+
+msgid "Haritayı kaydır (sol ya da sağ tuş)"
+msgstr "Pan the map (left or right button)"
+
+msgid "Tekerlek"
+msgstr "Wheel"
+
+msgid "Yakınlaştır; seçicilerin üstünde seçenek değiştirir"
+msgstr "Zoom; over a selector it changes the option"
+
+msgid "Shift + tek."
+msgstr "Shift + wheel"
+
+msgid "Yayılma gücünü %5 azalt, artır"
+msgstr "Lower or raise spread strength by 5%"
+
+msgid "Ctrl + tek."
+msgstr "Ctrl + wheel"
+
+msgid "Saldırı planını değiştir (yan tuşlar da)"
+msgstr "Change attack plan (side buttons too)"
+
+msgid "Plan: yayıl, hücum, bölge (B yeniden: bölge boyu)"
+msgstr "Plan: spread, strike, zone (B again: zone size)"
+
+msgid "Şehir, savunma, liman, savaş gemisi, çıkarma"
+msgstr "City, defense, port, warship, landing"
+
+msgid "Silo, SAM; N: atom, hidrojen, MIRV; R: geri çekil"
+msgstr "Silo, SAM; N: atom, hydrogen, MIRV; R: retreat"
+
+msgid "İmlecin altındaki ulusla diplomasi"
+msgstr "Diplomacy with the nation under the cursor"
+
+msgid "Boşluk"
+msgstr "Space"
+
+msgid "Duraklat, oyun hızı"
+msgstr "Pause, game speed"
+
+msgid "Liderler, haritayı ortala, müzik, ayarlar"
+msgstr "Leaders, center map, music, settings"
+
+msgid "Kaydet, yükle, tam ekran"
+msgstr "Save, load, fullscreen"
+
+msgid "Kapat"
+msgstr "Close"
+
+msgid "Geliştiriciye destek ol"
+msgstr "Support the developer"
+
+msgid "Bir kahve ısmarla: buymeacoffee.com/padrosum"
+msgstr "Buy me a coffee: buymeacoffee.com/padrosum"
+
+msgid "Ordunu büyüt, sınırı it, dünyayı al. Çevrimdışı bölge savaşı."
+msgstr "Grow your army, push the border, take the world. Offline territory war."
+
+msgid "HAREKÂT HAZIRLIĞI"
+msgstr "CAMPAIGN SETUP"
+
+msgid "Harita"
+msgstr "Map"
+
+msgid "Arşiv"
+msgstr "Archive"
+
+msgid "Zorluk"
+msgstr "Difficulty"
+
+msgid "Kolay"
+msgstr "Easy"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Zor"
+msgstr "Hard"
+
+msgid "Acımasız"
+msgstr "Brutal"
+
+msgid "Uluslar yavaş düşünür, bol yedek tutar, sana pek saldırmaz."
+msgstr "Nations think slowly, keep big reserves and rarely attack you."
+
+msgid "Uluslar dengeli: stratejik noktaları kollar, fırsat bulunca saldırır."
+msgstr "Nations are balanced: they watch strategic points and attack when they see a chance."
+
+msgid "Uluslar daha büyük ordu ve daha sık saldırı; seni zayıf görünce hedef alır."
+msgstr "Nations field bigger armies and attack more often; they target you when you look weak."
+
+msgid "Uluslar her an düşünür, az yedek tutar ve önce seni hedef alır."
+msgstr "Nations think constantly, keep small reserves and go after you first."
+
+msgid "Uluslar"
+msgstr "Nations"
+
+msgid "Kabileler"
+msgstr "Tribes"
+
+msgid "Tohum"
+msgstr "Seed"
+
+msgid "Yeni harita"
+msgstr "New map"
+
+msgid "Savaşa başla"
+msgstr "Start the war"
+
+msgid "Kayıttan devam"
+msgstr "Continue save"
+
+msgid "Son oyunu izle"
+msgstr "Watch last game"
+
+msgid "Çıkış"
+msgstr "Quit"
+
+msgid "ya da fareyle seç; seçicilerde tekerlek ve oklar"
+msgstr "or use the mouse; wheel and arrows on selectors"
+
+msgid "AYARLAR"
+msgstr "SETTINGS"
+
+msgid "Ses"
+msgstr "Sound"
+
+msgid "Görüntü"
+msgstr "Display"
+
+msgid "Oyun"
+msgstr "Game"
+
+msgid "Müzik"
+msgstr "Music"
+
+msgid "\"Cephe Hattı\", kodda bestelendi. M tuşu da açar, kapatır."
+msgstr "\"Front Line\", composed in code. The M key toggles it too."
+
+msgid "Müzik düzeyi"
+msgstr "Music volume"
+
+msgid "Ses efektleri"
+msgstr "Sound effects"
+
+msgid "Saldırı, inşa, patlama, diplomasi. Haritadaki olay ekranın hangi yanındaysa oradan, uzaktaysa kısık duyulur."
+msgstr "Attacks, building, blasts, diplomacy. Events come from their side of the screen and sound quieter when far away."
+
+msgid "Efekt düzeyi"
+msgstr "Effects volume"
+
+msgid "Kabartma gölgesi"
+msgstr "Relief shading"
+
+msgid "Dağların ve sırtların gölgesi."
+msgstr "Shadows of mountains and ridges."
+
+msgid "Ülke rengi"
+msgstr "Country color"
+
+msgid "Düşükken arazi ülkelerin altından daha çok görünür."
+msgstr "Lower values let more terrain show through countries."
+
+msgid "Eş yükselti çizgileri"
+msgstr "Contour lines"
+
+msgid "Yakınlaşınca ova, yayla, dağ sınırları."
+msgstr "Plain, highland and mountain edges when zoomed in."
+
+msgid "Nehirler"
+msgstr "Rivers"
+
+msgid "Kare ızgarası"
+msgstr "Tile grid"
+
+msgid "Çok yakın planda."
+msgstr "At very close zoom."
+
+msgid "Ülke adları"
+msgstr "Country names"
+
+msgid "Stratejik nokta işaretleri"
+msgstr "Strategic point markers"
+
+msgid "Hareket"
+msgstr "Motion"
+
+msgid "Tam: kamera süzülür, oklar akar, işaretler nabız gibi atar. Sade: yalnız geçişler."
+msgstr "Full: the camera glides, arrows flow, markers pulse. Simple: transitions only."
+
+msgid "Kapalı"
+msgstr "Off"
+
+msgid "Sade"
+msgstr "Simple"
+
+msgid "Tam"
+msgstr "Full"
+
+msgid "Renk körü paleti"
+msgstr "Colorblind palette"
+
+msgid "Ülke renkleri kırmızı-yeşil körlüğünde de ayrılır."
+msgstr "Country colors stay distinct with red-green color blindness."
+
+msgid "Arayüz ölçeği"
+msgstr "Interface scale"
+
+msgid "Yazı ve panellerin boyu; sistem ölçeğinin üstüne çarpılır."
+msgstr "Size of text and panels, on top of the system scale."
+
+msgid "Tam ekran"
+msgstr "Fullscreen"
+
+msgid "F11 de değiştirir."
+msgstr "F11 toggles it too."
+
+msgid "Dil"
+msgstr "Language"
+
+msgid "Arayüz, bildirimler ve yardım."
+msgstr "Interface, notifications and help."
+
+msgid "Otomatik kayıt"
+msgstr "Autosave"
+
+msgid "Oyun sürerken kayıt dosyasının üstüne yazar."
+msgstr "Overwrites the save file while you play."
+
+msgid "1 dk"
+msgstr "1 min"
+
+msgid "3 dk"
+msgstr "3 min"
+
+msgid "5 dk"
+msgstr "5 min"
+
+msgid "Başlangıç saldırı gücü"
+msgstr "Starting attack strength"
+
+msgid "Her oyunun açılışında ordunun gönderilen payı."
+msgstr "Share of the army sent at the start of each game."
+
+msgid "Yeni başlayan oyunlarda geçerli; süren oyunu ve kayıtları değiştirmez."
+msgstr "Applies to new games; does not change the running game or saves."
+
+msgid "Geçmesi pahalı ve yavaş; nehir boyu altın getirir."
+msgstr "Costly and slow to cross; riverbanks earn gold."
+
+msgid "Yok"
+msgstr "None"
+
+msgid "Az"
+msgstr "Few"
+
+msgid "Olağan"
+msgstr "Usual"
+
+msgid "Bol"
+msgstr "Many"
+
+msgid "İkmal hattı"
+msgstr "Supply line"
+
+msgid "Düşman toprağında bu derinlikten sonra kayıp artar."
+msgstr "Past this depth in enemy land, losses grow."
+
+msgid "Uzun"
+msgstr "Long"
+
+msgid "Kısa"
+msgstr "Short"
+
+msgid "Stratejik noktalar"
+msgstr "Strategic points"
+
+msgid "Maden, kale ve kasaba sayısı."
+msgstr "Number of mines, forts and towns."
+
+msgid "Zafer eşiği"
+msgstr "Victory threshold"
+
+msgid "Kazanmak için gereken kara payı."
+msgstr "Share of land needed to win."
+
+msgid "Takımlar"
+msgstr "Teams"
+
+msgid "Takım arkadaşları süresiz müttefik; toprak birlikte sayılır."
+msgstr "Teammates are permanent allies; land is counted together."
+
+msgid "2 takım"
+msgstr "2 teams"
+
+msgid "3 takım"
+msgstr "3 teams"
+
+msgid "4 takım"
+msgstr "4 teams"
+
+msgid "İttifak, bağış ve ambargo."
+msgstr "Alliances, gifts and embargoes."
+
+msgid "Nükleer silahlar"
+msgstr "Nuclear weapons"
+
+msgid "Füze silosu, SAM rampası, atom, hidrojen ve MIRV."
+msgstr "Missile silo, SAM launcher, atom, hydrogen and MIRV."
+
+msgid "Ortak zafer"
+msgstr "Shared victory"
+
+msgid "Sağ kalan herkes müttefikse birlikte kazanır."
+msgstr "If all survivors are allies, they win together."
+
+msgid "İttifak süresi"
+msgstr "Alliance length"
+
+msgid "Son dakikada uzatılabilir."
+msgstr "Can be extended in the last minute."
+
+msgid "8 dk"
+msgstr "8 min"
+
+msgid "İhanet bedeli"
+msgstr "Betrayal penalty"
+
+msgid "Hain damgasının süresi ve savunmaya etkisi."
+msgstr "How long the traitor mark lasts and how it hurts defense."
+
+msgid "Hafif"
+msgstr "Light"
+
+msgid "Ağır"
+msgstr "Heavy"
+
+msgid "Sekme: ← →, tekerlek ya da tık"
+msgstr "Tabs: ← →, wheel or click"
+
+msgid "Varsayılanlar"
+msgstr "Defaults"
+
+msgid "önizleme yok"
+msgstr "no preview"
+
+msgid "yükleniyor"
+msgstr "loading"
+
+msgid "İNİYOR"
+msgstr "DOWNLOADING"
+
+msgid "arşivde"
+msgstr "in archive"
+
+msgid "HARİTA ARŞİVİ"
+msgstr "MAP ARCHIVE"
+
+msgid "Arşivim"
+msgstr "My archive"
+
+msgid "Ara"
+msgstr "Search"
+
+msgid "Klasörden ekle"
+msgstr "Add from folder"
+
+msgid "{} asker, {} kare"
+msgstr "{} troops, {} tiles"
+
+msgid "Nükleer saldırı: {} sana {} fırlattı"
+msgstr "Nuclear strike: {1} launched at you by {0}"
+
+msgid "Tekrar: yapay zekâ aynı kararları yeniden veriyor"
+msgstr "Replay: the AI makes the same decisions again"
+
+msgid "Tekrar okunamadı: {}"
+msgstr "Could not read the replay: {}"
+
+msgid "Arşivin boş. OpenFront sekmesinden harita indir ya da manifest.json ve map.bin içeren bir klasörü ekle. Arşiv: {}"
+msgstr "Your archive is empty. Download a map from the OpenFront tab or add a folder with manifest.json and map.bin. Archive: {}"
+
+msgid "Aramaya uyan harita yok."
+msgstr "No map matches the search."
+
+msgid "{} harita. Seçmek için tıkla."
+msgstr "{} maps. Click to select."
+
+msgid "{} × {} kare, çok büyük (kenar en çok {})"
+msgstr "{} × {} tiles, too large (edge at most {})"
+
+msgid "OpenFront harita listesi alınıyor…"
+msgstr "Fetching the OpenFront map list…"
+
+msgid "Liste alınamadı: {}. Bağlantıyı denetleyip sekmeyi yeniden aç."
+msgstr "Could not fetch the list: {}. Check your connection and reopen the tab."
+
+msgid "{} harita. Tıklayınca arşive iner. Haritalar OpenFront katkıcılarının, CC BY-SA 4.0."
+msgstr "{} maps. Click to download into the archive. Maps by OpenFront contributors, CC BY-SA 4.0."
+
+msgid "{} açılamaz: {} × {} kare, PWG en çok {} karelik kenar açar."
+msgstr "{} cannot open: {} × {} tiles; PWG opens edges up to {} tiles."
+
+msgid "{} açılamadı: {}"
+msgstr "Could not open {}: {}"
+
+msgid "{} ekleniyor…"
+msgstr "Adding {}…"
+
+msgid "{} arşive eklendi."
+msgstr "{} added to the archive."
+
+msgid "Eklenemedi: {}"
+msgstr "Could not add: {}"
+
+msgid "{} inemedi: {}"
+msgstr "Could not download {}: {}"
+
+msgid "{} arşive indi. Seçmek için yeniden tıkla."
+msgstr "{} downloaded. Click again to select."
+
+msgid "Bu plan için sınırın ya da askerin yok"
+msgstr "You have no border or troops for this plan"
+
+msgid "Eldeki askerle oraya ulaşılamıyor"
+msgstr "Your troops cannot reach there"
+
+msgid "Asker yetmez: yaklaşık {} gerekli"
+msgstr "Not enough troops: about {} needed"
+
+msgid "{}: {} asker yola çıktı, yaklaşık {} kare"
+msgstr "{}: {} troops set out, about {} tiles"
+
+msgid "Prova"
+msgstr "Dry run"
+
+msgid "Sınır yok"
+msgstr "No border"
+
+msgid "Ulaşılamıyor"
+msgstr "Unreachable"
+
+msgid "Yetmez, {} gerekli"
+msgstr "Not enough, {} needed"
+
+msgid "Taşıma gemisi geri çekiliyor"
+msgstr "Transport is retreating"
+
+msgid "Ayarlar yazılamadı: {}"
+msgstr "Could not write settings: {}"
+
+msgid "Oyun kaydedildi"
+msgstr "Game saved"
+
+msgid "Kayıt başarısız: {}"
+msgstr "Save failed: {}"
+
+msgid "Kayıt bulunamadı"
+msgstr "No save found"
+
+msgid "Kayıt yüklendi"
+msgstr "Save loaded"
+
+msgid "Kayıt okunamadı: {}"
+msgstr "Could not read the save: {}"
+
+msgid "Tekrar ayrıştı: kayıttaki bir komut uygulanamadı"
+msgstr "Replay diverged: a recorded command could not be applied"
+
+msgid "{} haritadan silindi"
+msgstr "{} was wiped off the map"
+
+msgid "Otomatik kaydedildi"
+msgstr "Autosaved"
+
+msgid "Ticaret gemisi"
+msgstr "Trade ship"
+
+msgid "Taşıma gemisi"
+msgstr "Transport"
+
+msgid "Bilinmiyor"
+msgstr "Unknown"
+
+msgid "{}{}, {} batırma, menzil {}, hasar {}"
+msgstr "{}{}, {} kills, range {}, damage {}"
+
+msgid "Geri çekiliyor"
+msgstr "Retreating"
+
+msgid "Çıkarma seferinde"
+msgstr "On a landing"
+
+msgid "{} asker, {}"
+msgstr "{} troops, {}"
+
+msgid "Savaş gemisi ({})"
+msgstr "Warship ({})"
+
+msgid "Ticaret gemisi ({})"
+msgstr "Trade ship ({})"
+
+msgid "Taşıma gemisi ({})"
+msgstr "Transport ({})"
+
+msgid "{}/{} can, {}, {} batırma"
+msgstr "{}/{} hp, {}, {} kills"
+
+msgid "{} asker, {}/{} can{}"
+msgstr "{} troops, {}/{} hp{}"
+
+msgid ", geri çekiliyor"
+msgstr ", retreating"
+
+msgid "Yayla"
+msgstr "Highland"
+
+msgid "Dağ"
+msgstr "Mountain"
+
+msgid "Geçilmez zirve"
+msgstr "Impassable peak"
+
+msgid "Ova"
+msgstr "Plain"
+
+msgid ", şehir"
+msgstr ", city"
+
+msgid ", savunma noktası"
+msgstr ", defense post"
+
+msgid ", liman"
+msgstr ", port"
+
+msgid ", füze silosu"
+msgstr ", missile silo"
+
+msgid ", SAM rampası"
+msgstr ", SAM launcher"
+
+msgid ", altın madeni (+{} altın/sn)"
+msgstr ", gold mine (+{} gold/s)"
+
+msgid ", kale ({} kare savunma)"
+msgstr ", fort ({}-tile defense)"
+
+msgid ", kasaba (+{} asker sınırı)"
+msgstr ", town (+{} troop cap)"
+
+msgid ", nehir (+{} altın/sn)"
+msgstr ", river (+{} gold/s)"
+
+msgid "yokuş yukarı ×{} kayıp"
+msgstr "uphill ×{} losses"
+
+msgid "yokuş aşağı ×{} kayıp"
+msgstr "downhill ×{} losses"
+
+msgid "hain, ×{} kayıp"
+msgstr "traitor, ×{} losses"
+
+msgid "tahkimat ×{} kayıp"
+msgstr "fortification ×{} losses"
+
+msgid "nehir geçişi ×{} kayıp, ×{} süre"
+msgstr "river crossing ×{} losses, ×{} time"
+
+msgid "ikmal {} kare, ×{} kayıp"
+msgstr "supply {} tiles, ×{} losses"
+
+msgid "ikmal {}/{} kare"
+msgstr "supply {}/{} tiles"
+
+msgid "Müttefikin: saldıramazsın. Sağ tık diplomasi."
+msgstr "Your ally: you cannot attack. Right-click for diplomacy."
+
+msgid "Saldırırsan: {}"
+msgstr "If you attack: {}"
+
+msgid "{} asker, {} toprak, {}{}"
+msgstr "{} troops, {} land, {}{}"
+
+msgid "Tarafsız toprak"
+msgstr "Neutral land"
+
+msgid "{} içinde birlikte kazandınız. Ortakların: {}."
+msgstr "You won together in {}. Your partners: {}."
+
+msgid "Kara karelerinin %{}'ini {} içinde aldın."
+msgstr "You took {}% of the land in {}."
+
+msgid "Koalisyon kazandı: {}, {}."
+msgstr "Coalition won: {}, {}."
+
+msgid "{} dünyayı ele geçirdi."
+msgstr "{} conquered the world."
+
+msgid "Oyun bitti."
+msgstr "Game over."
+
+msgid "{} sonra son toprağın da düştü. Savaş sensiz sürüyor."
+msgstr "Your last land fell after {}. The war goes on without you."
+
+msgid "Deniz"
+msgstr "Sea"
+
+msgid "Devriye noktası taşındı"
+msgstr "Patrol point moved"
+
+msgid "Müzik açık"
+msgstr "Music on"
+
+msgid "Müzik kapalı"
+msgstr "Music off"
+
+msgid "Ses aygıtı bulunamadı"
+msgstr "No audio device found"
+
+msgid "Tarayıcı açılamadı ({}): {}"
+msgstr "Could not open the browser ({}): {}"
+
+msgid "{} × {} kare"
+msgstr "{} × {} tiles"
+
+msgid ", {} ulus noktası"
+msgstr ", {} nation spawns"
+
+msgid "{}: {} × {} kare, {} kara karesi. Harita OpenFront, CC BY-SA 4.0"
+msgstr "{}: {} × {} tiles, {} land tiles. Map from OpenFront, CC BY-SA 4.0"
+
+msgid "{} × {} kare, {} kara karesi, tohum {}"
+msgstr "{} × {} tiles, {} land tiles, seed {}"
+
+msgid "{} altınlık yük, varış limanı: {}, {}/{} can"
+msgstr "Cargo worth {} gold, bound for {}, {}/{} hp"
+
+msgid "Teklif geri çevrildi: {}"
+msgstr "Offer declined: {}"
+
+msgid "İttifak uzatıldı: {}, {} dakika daha"
+msgstr "Alliance extended: {}, {} more minutes"
+
+msgid "İttifak kuruldu: {}, {} dakika"
+msgstr "Alliance formed: {}, {} minutes"
+
+msgid "İttifakın süresi doldu: {}"
+msgstr "Alliance expired: {}"
+
+msgid "İhanet: {} ittifakı bozdu"
+msgstr "Betrayal: {} broke the alliance"
+
+msgid "İttifakı bozdun: {} sn hain sayılacaksın"
+msgstr "You broke the alliance: branded a traitor for {} s"
+
+msgid "İhanet: {}, müttefiki {} ile ittifakı bozdu"
+msgstr "Betrayal: {} broke its alliance with {}"
+
+msgid "Ambargo: {} seninle ticareti kesti"
+msgstr "Embargo: {} cut trade with you"
+
+msgid "{} ambargoyu kaldırdı"
+msgstr "{} lifted the embargo"
+
+msgid "{} altın"
+msgstr "{} gold"
+
+msgid "{} asker"
+msgstr "{} troops"
+
+msgid "Yardım geldi: {}, {}"
+msgstr "Aid arrived: {}, {}"
+
+msgid "Ticaret gemin batırıldı: {}, {} altınlık yük"
+msgstr "Your trade ship was sunk: {}, cargo worth {} gold"
+
+msgid "Ablukada ticaret gemisi batırıldı: +{} altın"
+msgstr "Trade ship sunk in blockade: +{} gold"
+
+msgid "tarafsız toprağa"
+msgstr "at neutral land"
+
+msgid "{} üstüne"
+msgstr "at {}"
+
+msgid "{}, {} {} fırlattı"
+msgstr "{0}: {2} launched {1}"
+
+msgid "SAM rampan {} bombasını vurdu"
+msgstr "Your SAM shot down {}'s bomb"
+
+msgid "{} düşürüldü: {} SAM rampası"
+msgstr "{} shot down: SAM launcher of {}"
+
+msgid "{} düştü: {} kare silindi"
+msgstr "{} landed: {} tiles wiped"
+
+msgid "{} vuruldun: {} kare yok oldu"
+msgstr "Hit by {}: {} tiles lost"
+
+msgid "+{}/sn"
+msgstr "+{}/s"
+
+msgid "Taban"
+msgstr "Base"
+
+msgid "Toplam"
+msgstr "Total"
+
+msgid "Takım arkadaşı"
+msgstr "Teammate"
+
+msgid "Müttefik, {} kaldı"
+msgstr "Ally, {} left"
+
+msgid "Savaştasınız"
+msgstr "At war"
+
+msgid "Barış"
+msgstr "Peace"
+
+msgid "Kabile, {}"
+msgstr "Tribe, {}"
+
+msgid "Ordu ve toprak"
+msgstr "Army and land"
+
+msgid "{} asker, %{}"
+msgstr "{} troops, {}%"
+
+msgid "Karşılıklı ambargo"
+msgstr "Mutual embargo"
+
+msgid "Senin ambargon"
+msgstr "Your embargo"
+
+msgid "Onun ambargosu"
+msgstr "Their embargo"
+
+msgid "Savaş yüzünden kesik"
+msgstr "Cut off by war"
+
+msgid "Açık, yolda {} gemi"
+msgstr "Open, {} ships under way"
+
+msgid "Açık, iki tarafta da liman gerekir"
+msgstr "Open, both sides need a port"
+
+msgid "Açık"
+msgstr "Open"
+
+msgid "Ticaret"
+msgstr "Trade"
+
+msgid "Müttefikleri"
+msgstr "Allies"
+
+msgid "Hain"
+msgstr "Traitor"
+
+msgid "{} daha, savunması ×{}"
+msgstr "{} more, defense ×{}"
+
+msgid "İttifak yok"
+msgstr "No alliances"
+
+msgid "Takım oyunu"
+msgstr "Team game"
+
+msgid "Diplomasi kapalı"
+msgstr "Diplomacy off"
+
+msgid "Uzatma yolda"
+msgstr "Extension sent"
+
+msgid "Uzatma öner"
+msgstr "Propose extension"
+
+msgid "Uzatma {} sonra"
+msgstr "Extend in {}"
+
+msgid "Teklif yolda"
+msgstr "Offer sent"
+
+msgid "Teklifini kabul et"
+msgstr "Accept their offer"
+
+msgid "Yeni teklif {} sonra"
+msgstr "New offer in {}"
+
+msgid "İttifak sınırı dolu"
+msgstr "Alliance limit reached"
+
+msgid "İttifak öner"
+msgstr "Propose alliance"
+
+msgid "Teklif gönderildi: {}"
+msgstr "Offer sent: {}"
+
+msgid "Ambargo kondu: {}"
+msgstr "Embargo imposed: {}"
+
+msgid "Ambargo kalktı: {}"
+msgstr "Embargo lifted: {}"
+
+msgid "{} altın gönderildi: {}"
+msgstr "{} gold sent: {}"
+
+msgid "{} asker gönderildi: {}"
+msgstr "{} troops sent: {}"
+
+msgid "Teklif reddedildi: {}"
+msgstr "Offer declined: {}"
+
+msgid "Limanlar"
+msgstr "Ports"
+
+msgid "Madenler"
+msgstr "Mines"
+
+msgid "kopya okunamadı"
+msgstr "could not read the copy"
+
+msgid "curl çalıştırılamadı ({}); curl kurulu olmalı"
+msgstr "could not run curl ({}); curl must be installed"
+
+msgid "katalog biçimi beklenmedik"
+msgstr "unexpected catalog format"
+
+msgid "katalog boş"
+msgstr "catalog is empty"
+
+msgid "geçersiz harita kimliği: {}"
+msgstr "invalid map id: {}"
+
+msgid "inen paket okunamadı"
+msgstr "could not read the downloaded pack"
+
+msgid "OpenFront harita klasörü (manifest.json + map.bin)"
+msgstr "OpenFront map folder (manifest.json + map.bin)"
+
+msgid "Dostça"
+msgstr "Friendly"
+
+msgid "Ilımlı"
+msgstr "Warm"
+
+msgid "Tarafsız"
+msgstr "Neutral"
+
+msgid "Soğuk"
+msgstr "Cold"
+
+msgid "Düşmanca"
+msgstr "Hostile"
+
+msgid "Acemi"
+msgstr "Rookie"
+
+msgid "Kıdemli"
+msgstr "Seasoned"
+
+msgid "Gazi"
+msgstr "Veteran"
+
+msgid "Seçkin"
+msgstr "Elite"
+
+msgid "Altın madeni"
+msgstr "Gold mine"
+
+msgid "oyun doğma evresinde değil"
+msgstr "the game is not in the spawn phase"
+
+msgid "oyun henüz başlamadı ya da bitti"
+msgstr "the game has not started or is over"
+
+msgid "geçersiz kare"
+msgstr "invalid tile"
+
+msgid "kare dolu"
+msgstr "tile is occupied"
+
+msgid "yalnızca kendi toprağına inşa edebilirsin"
+msgstr "you can only build on your own land"
+
+msgid "bu hedefle ortak sınırın yok"
+msgstr "you share no border with this target"
+
+msgid "başka yapıya çok yakın"
+msgstr "too close to another structure"
+
+msgid "yeterli altın yok"
+msgstr "not enough gold"
+
+msgid "yapı sınırı doldu"
+msgstr "structure limit reached"
+
+msgid "yeterli asker yok"
+msgstr "not enough troops"
+
+msgid "bu hedefe saldırılamaz"
+msgstr "this target cannot be attacked"
+
+msgid "hedef doğma korumasında"
+msgstr "target is under spawn protection"
+
+msgid "oyuncu ölü"
+msgstr "player is dead"
+
+msgid "liman yalnızca denize kıyısı olan kareye kurulabilir"
+msgstr "a port can only be built on a tile with a sea coast"
+
+msgid "gezilebilir su karesi seçmelisin"
+msgstr "you must pick a navigable water tile"
+
+msgid "savaş gemisi için o denizde tamamlanmış liman gerekir"
+msgstr "a warship needs a finished port on that sea"
+
+msgid "bu hedefe ulaşılabilir deniz rotası yok"
+msgstr "no sea route reaches this target"
+
+msgid "geçerli gemi bulunamadı"
+msgstr "no valid ship found"
+
+msgid "müttefikine saldıramazsın; önce ittifakı bozmalısın"
+msgstr "you cannot attack your ally; break the alliance first"
+
+msgid "kabileler diplomasiyle ilgilenmez"
+msgstr "tribes do not do diplomacy"
+
+msgid "zaten müttefiksiniz"
+msgstr "you are already allies"
+
+msgid "teklif zaten yolda"
+msgstr "an offer is already pending"
+
+msgid "yeni teklif için biraz beklemelisin"
+msgstr "wait a little before a new offer"
+
+msgid "ittifak sınırı doldu"
+msgstr "alliance limit reached"
+
+msgid "bekleyen teklif yok"
+msgstr "no pending offer"
+
+msgid "müttefik değilsiniz"
+msgstr "you are not allies"
+
+msgid "gönderecek bir şey yok"
+msgstr "nothing to send"
+
+msgid "müttefikin ordusu dolu"
+msgstr "your ally's army is full"
+
+msgid "takım arkadaşına ihanet edilemez"
+msgstr "you cannot betray a teammate"
+
+msgid "takım oyununda ittifaklar takımlardır"
+msgstr "in a team game, alliances are the teams"
+
+msgid "bu oyunda diplomasi kapalı"
+msgstr "diplomacy is off in this game"
+
+msgid "hazır füze silosu yok"
+msgstr "no missile silo is ready"
+
+msgid "bu oyunda nükleer silahlar kapalı"
+msgstr "nuclear weapons are off in this game"
+
+msgid "Atom bombası"
+msgstr "Atom bomb"
+
+msgid "Hidrojen bombası"
+msgstr "Hydrogen bomb"
+
+msgid "MIRV"
+msgstr "MIRV"
+
+msgid "MIRV başlığı"
+msgstr "MIRV warhead"

@@ -22,40 +22,41 @@ pub fn event_message(game: &Game, e: DiploEvent) -> Option<String> {
     let me = game.human;
     match e {
         DiploEvent::Rejected { by, from } if from == me => {
-            Some(format!("Teklif geri çevrildi: {}", name(game, by)))
+            Some(tr!("Teklif geri çevrildi: {}", name(game, by)))
         }
         DiploEvent::Formed { a, b, renewal } if a == me || b == me => {
             let other = if a == me { b } else { a };
             let mins = game.rules.alliance_ticks / game.rules.tick_hz.max(1) as u64 / 60;
             Some(if renewal {
-                format!(
-                    "İttifak uzatıldı: {}, {mins} dakika daha",
-                    name(game, other)
+                tr!(
+                    "İttifak uzatıldı: {}, {} dakika daha",
+                    name(game, other),
+                    mins
                 )
             } else {
-                format!("İttifak kuruldu: {}, {mins} dakika", name(game, other))
+                tr!("İttifak kuruldu: {}, {} dakika", name(game, other), mins)
             })
         }
         DiploEvent::Expired { a, b } if a == me || b == me => {
             let other = if a == me { b } else { a };
-            Some(format!("İttifakın süresi doldu: {}", name(game, other)))
+            Some(tr!("İttifakın süresi doldu: {}", name(game, other)))
         }
         DiploEvent::Betrayed { traitor, victim } => Some(if victim == me {
-            format!("İhanet: {} ittifakı bozdu", name(game, traitor))
+            tr!("İhanet: {} ittifakı bozdu", name(game, traitor))
         } else if traitor == me {
             let secs = game.rules.traitor_ticks / game.rules.tick_hz.max(1) as u64;
-            format!("İttifakı bozdun: {secs} sn hain sayılacaksın")
+            tr!("İttifakı bozdun: {} sn hain sayılacaksın", secs)
         } else {
-            format!(
+            tr!(
                 "İhanet: {}, müttefiki {} ile ittifakı bozdu",
                 name(game, traitor),
                 name(game, victim)
             )
         }),
         DiploEvent::Embargo { by, on, active } if on == me => Some(if active {
-            format!("Ambargo: {} seninle ticareti kesti", name(game, by))
+            tr!("Ambargo: {} seninle ticareti kesti", name(game, by))
         } else {
-            format!("{} ambargoyu kaldırdı", name(game, by))
+            tr!("{} ambargoyu kaldırdı", name(game, by))
         }),
         DiploEvent::Gift {
             from,
@@ -65,23 +66,23 @@ pub fn event_message(game: &Game, e: DiploEvent) -> Option<String> {
         } if to == me => {
             let mut parts = Vec::new();
             if gold >= 1.0 {
-                parts.push(format!("{} altın", fmt(gold)));
+                parts.push(tr!("{} altın", fmt(gold)));
             }
             if troops >= 1.0 {
-                parts.push(format!("{} asker", fmt(troops)));
+                parts.push(tr!("{} asker", fmt(troops)));
             }
-            Some(format!(
+            Some(tr!(
                 "Yardım geldi: {}, {}",
                 name(game, from),
                 parts.join(" ve ")
             ))
         }
-        DiploEvent::TradeSunk { owner, by, gold } if owner == me => Some(format!(
+        DiploEvent::TradeSunk { owner, by, gold } if owner == me => Some(tr!(
             "Ticaret gemin batırıldı: {}, {} altınlık yük",
             name(game, by),
             fmt(gold)
         )),
-        DiploEvent::TradeSunk { by, gold, .. } if by == me => Some(format!(
+        DiploEvent::TradeSunk { by, gold, .. } if by == me => Some(tr!(
             "Ablukada ticaret gemisi batırıldı: +{} altın",
             fmt(gold * 0.5)
         )),
@@ -91,23 +92,32 @@ pub fn event_message(game: &Game, e: DiploEvent) -> Option<String> {
             target_owner,
             ..
         } if owner != me => Some(if target_owner == Some(me) {
-            format!(
+            tr!(
                 "Nükleer saldırı: {} sana {} fırlattı",
                 name(game, owner),
-                kind.name()
+                crate::i18n::tr(kind.name())
             )
         } else {
-            let on = target_owner.map_or("tarafsız toprağa".to_string(), |t| {
-                format!("{} üstüne", name(game, t))
+            let on = target_owner.map_or(tr!("tarafsız toprağa").to_string(), |t| {
+                tr!("{} üstüne", name(game, t))
             });
-            format!("{}, {on} {} fırlattı", name(game, owner), kind.name())
+            tr!(
+                "{}, {} {} fırlattı",
+                name(game, owner),
+                on,
+                crate::i18n::tr(kind.name())
+            )
         }),
         DiploEvent::NukeIntercepted {
             owner, by, kind, ..
         } if owner == me || by == me => Some(if by == me {
-            format!("SAM rampan {} bombasını vurdu", name(game, owner))
+            tr!("SAM rampan {} bombasını vurdu", name(game, owner))
         } else {
-            format!("{} düşürüldü: {} SAM rampası", kind.name(), name(game, by))
+            tr!(
+                "{} düşürüldü: {} SAM rampası",
+                crate::i18n::tr(kind.name()),
+                name(game, by)
+            )
         }),
         DiploEvent::NukeHit {
             owner,
@@ -117,9 +127,17 @@ pub fn event_message(game: &Game, e: DiploEvent) -> Option<String> {
             ..
         } if (owner == me || target_owner == Some(me)) && kind != NukeKind::Warhead => {
             Some(if owner == me {
-                format!("{} düştü: {tiles} kare silindi", kind.name())
+                tr!(
+                    "{} düştü: {} kare silindi",
+                    crate::i18n::tr(kind.name()),
+                    tiles
+                )
             } else {
-                format!("{} vuruldun: {tiles} kare yok oldu", kind.name())
+                tr!(
+                    "{} vuruldun: {} kare yok oldu",
+                    crate::i18n::tr(kind.name()),
+                    tiles
+                )
             })
         }
         _ => None,
@@ -130,9 +148,9 @@ pub fn event_message(game: &Game, e: DiploEvent) -> Option<String> {
 pub fn sync_economy(hud: &Hud, game: &Game) {
     let inc = game.income(game.human);
     let hz = game.rules.tick_hz as f64;
-    hud.set_gold_rate(format!("+{}/sn", fmt(inc.total() * hz)).into());
+    hud.set_gold_rate(tr!("+{}/sn", fmt(inc.total() * hz)).into());
     let line = |n: &str, v: f64| EconLine {
-        name: n.into(),
+        name: crate::i18n::tr(n).into(),
         value: format!("+{}", fmt(v * hz)).into(),
     };
     let mut lines = vec![line("Taban", inc.base), line("Toprak", inc.land)];
@@ -175,16 +193,16 @@ pub fn sync(hud: &Hud, game: &Game, target: Option<PlayerId>) -> Option<PlayerId
     let teammate = game.same_team(me, t);
     hud.set_diplo_team(teammate);
     let mut status = match stance {
-        Stance::Allied if teammate => "Takım arkadaşı".into(),
+        Stance::Allied if teammate => tr!("Takım arkadaşı"),
         Stance::Allied => {
             let left = alliance.map_or(0, |a| a.until.saturating_sub(game.tick));
-            format!("Müttefik, {} kaldı", clock(left))
+            tr!("Müttefik, {} kaldı", clock(left))
         }
-        Stance::AtWar => "Savaştasınız".into(),
-        Stance::Peace => "Barış".into(),
+        Stance::AtWar => tr!("Savaştasınız"),
+        Stance::Peace => tr!("Barış"),
     };
     if tribe {
-        status = format!("Kabile, {}", status.to_lowercase());
+        status = tr!("Kabile, {}", status.to_lowercase());
     }
     hud.set_diplo_stance(status.into());
 
@@ -192,27 +210,28 @@ pub fn sync(hud: &Hud, game: &Game, target: Option<PlayerId>) -> Option<PlayerId
     hud.set_diplo_opinion((theirs / pwg_core::OPINION_MAX).clamp(-1.0, 1.0));
 
     let land = game.land_tiles().max(1) as f64;
-    hud.set_diplo_opinion_text(format!("{} ({:+.0})", opinion_word(theirs), theirs).into());
+    hud.set_diplo_opinion_text(
+        format!("{} ({:+.0})", crate::i18n::tr(opinion_word(theirs)), theirs).into(),
+    );
     let mut lines = vec![DiploLine {
-        name: "Ordu ve toprak".into(),
-        value: format!(
-            "{} asker, %{:.1}",
+        name: tr!("Ordu ve toprak").into(),
+        value: crate::i18n::decimal(tr!(
+            "{} asker, %{}",
             fmt(p.troops),
-            p.tiles as f64 / land * 100.0
-        )
-        .replace('.', ",")
+            format!("{:.1}", p.tiles as f64 / land * 100.0)
+        ))
         .into(),
         alert: false,
     }];
     if !tribe {
         let trade = if d.embargoes(me, t) && d.embargoes(t, me) {
-            "Karşılıklı ambargo".to_string()
+            tr!("Karşılıklı ambargo").to_string()
         } else if d.embargoes(me, t) {
-            "Senin ambargon".to_string()
+            tr!("Senin ambargon").to_string()
         } else if d.embargoes(t, me) {
-            "Onun ambargosu".to_string()
+            tr!("Onun ambargosu")
         } else if stance == Stance::AtWar {
-            "Savaş yüzünden kesik".to_string()
+            tr!("Savaş yüzünden kesik").to_string()
         } else {
             let ships = game
                 .ships()
@@ -229,15 +248,15 @@ pub fn sync(hud: &Hud, game: &Game, target: Option<PlayerId>) -> Option<PlayerId
                 })
                 .count();
             if ships > 0 {
-                format!("Açık, yolda {ships} gemi")
+                tr!("Açık, yolda {} gemi", ships)
             } else if game.port_count(me) == 0 || game.port_count(t) == 0 {
-                "Açık, iki tarafta da liman gerekir".to_string()
+                tr!("Açık, iki tarafta da liman gerekir").to_string()
             } else {
-                "Açık".to_string()
+                tr!("Açık").to_string()
             }
         };
         lines.push(DiploLine {
-            name: "Ticaret".into(),
+            name: tr!("Ticaret").into(),
             value: trade.into(),
             alert: d.trade_blocked(me, t),
         });
@@ -248,7 +267,7 @@ pub fn sync(hud: &Hud, game: &Game, target: Option<PlayerId>) -> Option<PlayerId
             .collect();
         if !allies.is_empty() {
             lines.push(DiploLine {
-                name: "Müttefikleri".into(),
+                name: tr!("Müttefikleri").into(),
                 value: allies.join(", ").into(),
                 alert: false,
             });
@@ -256,13 +275,12 @@ pub fn sync(hud: &Hud, game: &Game, target: Option<PlayerId>) -> Option<PlayerId
         if game.is_traitor(t) {
             let left = d.traitor_until(t).saturating_sub(game.tick);
             lines.push(DiploLine {
-                name: "Hain".into(),
-                value: format!(
+                name: tr!("Hain").into(),
+                value: crate::i18n::decimal(tr!(
                     "{} daha, savunması ×{}",
                     clock(left),
                     game.rules.traitor_defense_mult
-                )
-                .replace('.', ",")
+                ))
                 .into(),
                 alert: true,
             });
@@ -272,22 +290,22 @@ pub fn sync(hud: &Hud, game: &Game, target: Option<PlayerId>) -> Option<PlayerId
 
     // Teklif düğmesinin durumu.
     let (label, can) = if tribe {
-        ("İttifak yok".to_string(), false)
+        (tr!("İttifak yok").to_string(), false)
     } else if teammate {
-        ("Takım arkadaşı".to_string(), false)
+        (tr!("Takım arkadaşı").to_string(), false)
     } else if game.rules.team_mode() {
-        ("Takım oyunu".to_string(), false)
+        (tr!("Takım oyunu").to_string(), false)
     } else if !game.rules.diplomacy {
-        ("Diplomasi kapalı".to_string(), false)
+        (tr!("Diplomasi kapalı").to_string(), false)
     } else if let Some(al) = alliance {
         let left = al.until.saturating_sub(game.tick);
         if d.request(me, t).is_some() {
-            ("Uzatma yolda".to_string(), false)
+            (tr!("Uzatma yolda"), false)
         } else if left <= game.rules.alliance_renew_ticks {
-            ("Uzatma öner".to_string(), true)
+            (tr!("Uzatma öner").to_string(), true)
         } else {
             (
-                format!(
+                tr!(
                     "Uzatma {} sonra",
                     clock(left - game.rules.alliance_renew_ticks)
                 ),
@@ -295,18 +313,18 @@ pub fn sync(hud: &Hud, game: &Game, target: Option<PlayerId>) -> Option<PlayerId
             )
         }
     } else if d.request(me, t).is_some() {
-        ("Teklif yolda".to_string(), false)
+        (tr!("Teklif yolda").to_string(), false)
     } else if d.request(t, me).is_some() {
-        ("Teklifini kabul et".to_string(), true)
+        (tr!("Teklifini kabul et").to_string(), true)
     } else if game.tick < d.cooldown(me, t) {
         (
-            format!("Yeni teklif {} sonra", clock(d.cooldown(me, t) - game.tick)),
+            tr!("Yeni teklif {} sonra", clock(d.cooldown(me, t) - game.tick)),
             false,
         )
     } else if d.allies_of(me).count() >= game.rules.max_alliances as usize {
-        ("İttifak sınırı dolu".to_string(), false)
+        (tr!("İttifak sınırı dolu").to_string(), false)
     } else {
-        ("İttifak öner".to_string(), true)
+        (tr!("İttifak öner").to_string(), true)
     };
     hud.set_diplo_allied(alliance.is_some());
     hud.set_diplo_embargo(d.embargoes(me, t));
@@ -365,7 +383,7 @@ pub fn act(
                 if accepting || game.allied(me, target) {
                     None // Kuruldu bildirimi olaydan gelir.
                 } else {
-                    Some(format!("Teklif gönderildi: {who}"))
+                    Some(tr!("Teklif gönderildi: {}", who))
                 }
             })
         }
@@ -381,9 +399,9 @@ pub fn act(
             )
             .map(|()| {
                 Some(if on {
-                    format!("Ambargo kondu: {who}")
+                    tr!("Ambargo kondu: {}", who)
                 } else {
-                    format!("Ambargo kalktı: {who}")
+                    tr!("Ambargo kalktı: {}", who)
                 })
             })
         }
@@ -397,7 +415,7 @@ pub fn act(
                     troops: 0.0,
                 },
             )
-            .map(|()| Some(format!("{} altın gönderildi: {who}", fmt(gold))))
+            .map(|()| Some(tr!("{} altın gönderildi: {}", fmt(gold), who)))
         }
         4 => {
             let troops = game.human().troops * GIFT_SHARE;
@@ -412,14 +430,14 @@ pub fn act(
             )
             .map(|()| {
                 let sent = before - game.human().troops;
-                Some(format!("{} asker gönderildi: {who}", fmt(sent)))
+                Some(tr!("{} asker gönderildi: {}", fmt(sent), who))
             })
         }
         _ => Ok(None),
     };
     match result {
         Ok(msg) => msg,
-        Err(e) => Some(crate::capitalize(&e.to_string())),
+        Err(e) => Some(crate::capitalize(&crate::i18n::tr(&e.to_string()))),
     }
 }
 
@@ -442,8 +460,8 @@ pub fn answer(game: &mut Game, replay: &mut Option<Replay>, accept: bool) -> Opt
         );
     }
     match res {
-        Ok(()) if !accept => Some(format!("Teklif reddedildi: {}", name(game, r.from))),
+        Ok(()) if !accept => Some(tr!("Teklif reddedildi: {}", name(game, r.from))),
         Ok(()) => None,
-        Err(e) => Some(crate::capitalize(&e.to_string())),
+        Err(e) => Some(crate::capitalize(&crate::i18n::tr(&e.to_string()))),
     }
 }

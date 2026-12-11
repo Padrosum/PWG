@@ -226,7 +226,7 @@ pub fn import_dir(src: &Path) -> Result<LocalMap, String> {
         id = format!("{base}-{n}");
         n += 1;
     }
-    let tmp = root.join(format!(".{id}.yeni"));
+    let tmp = root.join(format!(".{}.yeni", id));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
     let copy = || -> std::io::Result<()> {
@@ -241,7 +241,7 @@ pub fn import_dir(src: &Path) -> Result<LocalMap, String> {
         let _ = std::fs::remove_dir_all(&tmp);
         return Err(e.to_string());
     }
-    read_local(&root.join(&id)).ok_or_else(|| "kopya okunamadı".into())
+    read_local(&root.join(&id)).ok_or_else(|| tr!("kopya okunamadı"))
 }
 
 /// `curl` ile dosyaları paralel indirir. Hedefler önce `.part` adıyla yazılır,
@@ -266,7 +266,7 @@ fn fetch(files: &[(String, PathBuf)], max_time: u32) -> Result<(), String> {
     }
     let out = cmd
         .output()
-        .map_err(|e| format!("curl çalıştırılamadı ({e}); curl kurulu olmalı"))?;
+        .map_err(|e| tr!("curl çalıştırılamadı ({}); curl kurulu olmalı", e))?;
     if !out.status.success() {
         for (_, dest) in files {
             let _ = std::fs::remove_file(part(dest));
@@ -303,7 +303,7 @@ fn cached_catalog(fresh: bool) -> Option<Vec<String>> {
 /// GitHub içerik listesinden klasör adları.
 fn parse_catalog(bytes: &[u8]) -> Result<Vec<String>, String> {
     let v: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    let arr = v.as_array().ok_or("katalog biçimi beklenmedik")?;
+    let arr = v.as_array().ok_or(tr!("katalog biçimi beklenmedik"))?;
     let mut ids: Vec<String> = arr
         .iter()
         .filter(|e| e.get("type").and_then(|t| t.as_str()) == Some("dir"))
@@ -312,7 +312,7 @@ fn parse_catalog(bytes: &[u8]) -> Result<Vec<String>, String> {
         .collect();
     ids.sort();
     if ids.is_empty() {
-        return Err("katalog boş".into());
+        return Err(tr!("katalog boş"));
     }
     Ok(ids)
 }
@@ -338,14 +338,14 @@ fn load_preview(id: &str) -> Result<(MapInfo, Option<Thumb>), String> {
     let manifest = dir.join("manifest.json");
     if !manifest.is_file() {
         fetch(
-            &[(format!("{RAW}/{id}/manifest.json"), manifest.clone())],
+            &[(format!("{}/{}/manifest.json", RAW, id), manifest.clone())],
             30,
         )?;
     }
     let info = MapInfo::read(&dir).map_err(|e| e.to_string())?;
     let small = dir.join("map16x.bin");
     if info.small.is_some() && !small.is_file() {
-        fetch(&[(format!("{RAW}/{id}/map16x.bin"), small)], 60)?;
+        fetch(&[(format!("{}/{}/map16x.bin", RAW, id), small)], 60)?;
     }
     // Küçük sürüm yoksa tam haritayı önizleme için indirmeyiz.
     let thumb = info.small.and_then(|_| thumb_of(&dir, &info));
@@ -355,15 +355,15 @@ fn load_preview(id: &str) -> Result<(MapInfo, Option<Thumb>), String> {
 /// Tam paketi arşive indirir.
 fn download(id: &str) -> Result<LocalMap, String> {
     if !valid_remote_id(id) {
-        return Err(format!("geçersiz harita kimliği: {id}"));
+        return Err(tr!("geçersiz harita kimliği: {}", id));
     }
     let root = maps_dir();
     let dest = root.join(id);
-    let tmp = root.join(format!(".{id}.iniyor"));
+    let tmp = root.join(format!(".{}.iniyor", id));
     let _ = std::fs::remove_dir_all(&tmp);
     let mut files = vec![
         (
-            format!("{RAW}/{id}/manifest.json"),
+            format!("{}/{}/manifest.json", RAW, id),
             tmp.join("manifest.json"),
         ),
         (format!("{RAW}/{id}/map.bin"), tmp.join("map.bin")),
@@ -385,7 +385,7 @@ fn download(id: &str) -> Result<LocalMap, String> {
         let _ = std::fs::remove_dir_all(&tmp);
         return Err(e);
     }
-    read_local(&dest).ok_or_else(|| "inen paket okunamadı".into())
+    read_local(&dest).ok_or_else(|| tr!("inen paket okunamadı"))
 }
 
 impl Library {
@@ -470,7 +470,7 @@ impl Library {
         self.spawn(|| {
             Msg::Picked(
                 rfd::FileDialog::new()
-                    .set_title("OpenFront harita klasörü (manifest.json + map.bin)")
+                    .set_title(tr!("OpenFront harita klasörü (manifest.json + map.bin)"))
                     .pick_folder(),
             )
         });

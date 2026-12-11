@@ -31,6 +31,8 @@ pub struct Settings {
     pub colorblind: bool,
     /// Arayüz ölçeği: 0 %85, 1 %100, 2 %115, 3 %130, 4 %150.
     pub ui_scale: u8,
+    /// Dil: 0 Türkçe, 1 English (`i18n::LANGUAGES`).
+    pub language: u8,
     // Oyun
     /// 0 kapalı, 1: 1 dk, 2: 3 dk, 3: 5 dk.
     pub autosave: u8,
@@ -77,6 +79,7 @@ impl Default for Settings {
             motion: r.motion,
             colorblind: false,
             ui_scale: 1,
+            language: 0,
             autosave: 0,
             start_ratio: 0.3,
             river_density: 2,

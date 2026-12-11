@@ -239,6 +239,21 @@ Diplomasi ve ekonomi ölçümü (olay sayıları, gelir kalemleri):
 `cargo run --release -p pwg-ai --example diplo_lab -- <tohum> <dakika> <zorluk 0-3> [takım 0-4] [genişlik]`
 (nükleer fırlatma, önleme ve isabetleri de sayar).
 
+## Çeviri
+
+Oyun Türkçe ve İngilizce oynanır (Ayarlar > Oyun > Dil; anında değişir).
+Kaynak dil Türkçe; çeviriler `crates/pwg-app/lang/<dil>/LC_MESSAGES/pwg-app.po`
+dosyasında. Arayüzde metinler `@tr("…")`, Rust'ta `tr!("…", …)` ile yazılır
+(yer tutucu `{}` ya da `{0}`; sayılar önceden biçimlenir).
+
+```sh
+python3 crates/pwg-app/lang/guncelle.py            # kataloğu koddan yenile
+python3 crates/pwg-app/lang/guncelle.py --denetle  # eksik çeviri varsa hata
+```
+
+Yeni dil için `lang/<kod>/LC_MESSAGES/pwg-app.po` açıp betiği çalıştırmak ve
+`i18n::LANGUAGES` listesine eklemek yeter.
+
 ## Destek ol
 
 **Geliştiriciye destek ol:** [buymeacoffee.com/padrosum](https://buymeacoffee.com/padrosum)
